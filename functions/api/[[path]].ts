@@ -1,11 +1,11 @@
-// Cloudflare Pages Function: Universal /api/* proxy to getpwx2.onrender.com
+// Cloudflare Pages Function: Universal /api/* proxy to apipwx.pwxstudy.site
 import { onRequest as proxyHandler } from "./proxy";
 
 export async function onRequest(context: { request: Request }): Promise<Response> {
   const req = context.request;
   const url = new URL(req.url);
 
-  // If request is for video proxy, handle directly on Cloudflare Edge with 0 Render bandwidth
+  // If request is for video proxy, handle directly on Cloudflare Edge with 0 server bandwidth
   if (url.pathname === "/api/proxy") {
     return proxyHandler(context);
   }
@@ -21,10 +21,10 @@ export async function onRequest(context: { request: Request }): Promise<Response
     });
   }
 
-  const targetUrl = `https://getpwx2.onrender.com${url.pathname}${url.search}`;
+  const targetUrl = `https://apipwx.pwxstudy.site${url.pathname}${url.search}`;
 
   const headers = new Headers(req.headers);
-  headers.set("Host", "getpwx2.onrender.com");
+  headers.set("Host", "apipwx.pwxstudy.site");
   headers.delete("cf-connecting-ip");
   headers.delete("cf-ray");
   headers.delete("cf-visitor");

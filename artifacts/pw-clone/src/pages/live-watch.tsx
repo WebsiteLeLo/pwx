@@ -4,7 +4,7 @@ import { LivePlayer } from "@/components/LivePlayer";
 import { apiUrl } from "@/lib/apiUrl";
 import { decodePwMarco } from "@/lib/pwmarco";
 
-const PROXY_BASE = apiUrl("");
+const PROXY_BASE = apiUrl("/api");
 
 interface ResolvedStream {
   streamUrl: string;

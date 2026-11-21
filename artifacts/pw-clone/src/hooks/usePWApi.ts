@@ -140,9 +140,9 @@ export async function resolvePdfUrl(
 ): Promise<string | null> {
   const query = `BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(pdfId)}&HomeworkId=${encodeURIComponent(homeworkId || "")}`;
 
-  // 1. Try Cloudflare Pages Edge route (/api/GetPdf)
+  // 1. Try backend API server (/api/GetPdf)
   try {
-    const edgeRes = await fetch(`/api/GetPdf?${query}`, { signal: AbortSignal.timeout(5000) });
+    const edgeRes = await fetch(apiUrl(`/GetPdf?${query}`), { signal: AbortSignal.timeout(5000) });
     if (edgeRes.ok) {
       const json = await edgeRes.json();
       if (json.data?.key) {

@@ -14,8 +14,8 @@ import {
   refreshVideoProxyUrl,
 } from "@/lib/videoProxyStore";
 
-// Backend API base (/api -> Cloudflare Pages [[path]].ts -> Render backend)
-const PROXY_BASE = "/api";
+// Backend API base (points to https://apipwx.pwxstudy.site/api in production)
+const PROXY_BASE = apiUrl("/api");
 const ACCENT = "#5a4bda";
 
 function proxyUrl(

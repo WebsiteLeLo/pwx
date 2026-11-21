@@ -5,7 +5,7 @@ const rawBase =
   window.location.hostname !== "localhost" &&
   window.location.hostname !== "127.0.0.1" &&
   !window.location.hostname.startsWith("192.168.")
-    ? "https://getpwx2.onrender.com"
+    ? "https://apipwx.pwxstudy.site"
     : "");
 
 export const apiUrl = (path: string) => {
