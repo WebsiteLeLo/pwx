@@ -78,12 +78,13 @@ function LiveScheduleCard({ item }: { item: ScheduleItem }) {
   const status    = getLectureStatus(item);
   const kind      = getScheduleItemKind(item);
   const isVideo   = kind === "video";
-  const subjectId = item.data.subjectId?._id ?? "";
+  const rawData   = item.data as any;
+  const subjectId = (typeof item.data.subjectId === "object" ? (item.data.subjectId as any)?._id : item.data.subjectId) || rawData?.subject_id || rawData?.subject?._id || "";
   const scheduleId= item.data._id;
   const batchId   = item.data.batchId;
   const topicId   = item.data.tags?.[0]?._id ?? scheduleId;
   const kindMeta  = KIND_META[kind] ?? KIND_META.other;
-  const subjectName = item.data.subjectId?.name || "Class";
+  const subjectName = (typeof item.data.subjectId === "object" ? item.data.subjectId?.name : undefined) || "Class";
   const topic = typeof item.data.topic === "string" && item.data.topic.trim()
     ? item.data.topic.trim()
     : "Untitled class";
@@ -113,8 +114,12 @@ function LiveScheduleCard({ item }: { item: ScheduleItem }) {
       window.location.href = `/live-watch?${params.toString()}`;
       return;
     }
-    const tgUrl = `https://t.me/AS_MultiverseRoBot?start=${batchId.trim()}_${scheduleId.trim()}`;
-    window.open(tgUrl, "_blank", "noopener,noreferrer");
+    const params = new URLSearchParams({
+      batchId, subjectId: subjectId || "", videoId: scheduleId,
+      title: topic,
+      backUrl: `/batch/${batchId}`,
+    });
+    window.location.href = `/watch?${params.toString()}`;
   };
 
   const handleMaterialOpen = (e: React.MouseEvent) => {

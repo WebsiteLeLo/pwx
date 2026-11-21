@@ -7,7 +7,7 @@ import { TelegramVideoPlayer } from "@/components/TelegramVideoPlayer";
 import { fetchTelegramVideo, buildTelegramUrl } from "@/lib/telegramVideoApi";
 
 import { PW_API } from "@/lib/pwApiStore";
-import { decodePwMarco } from "@/lib/pwmarco";
+import { decodePwMarco, decryptPwMarcoV2 } from "@/lib/pwmarco";
 import {
   buildVideoProxyUrl,
   isAlreadyProxiedUrl,
@@ -172,18 +172,9 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   const [useTelegramPlayer, setUseTelegramPlayer] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search);
-      if (
-        sp.get("player") === "native" ||
-        sp.get("player") === "drm" ||
-        sp.get("player") === "embed" ||
-        sp.get("native") === "1" ||
-        sp.get("drm") === "1"
-      ) {
-        return false;
-      }
-      return true; // Telegram Stream Player is DEFAULT
+      return sp.get("player") === "telegram" || sp.get("tg") === "1";
     }
-    return true;
+    return false; // Native DRM / HLS Player is DEFAULT
   });
   const [customTelegramUrl, setCustomTelegramUrl] = useState<string>("");
   const [embedProvider] = useState<"vidcloud">("vidcloud");
@@ -416,49 +407,103 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             console.warn("own-stream-url failed, trying fallbacks", e);
           }
 
-          // 1. Fallback to pwmarco API
+          // 1. Try pwmarco primary-stream API (v2)
           if (!videoUrl) {
-          try {
-            const apiEndpoint = videoType === "live" ? "/pwmarco-stream-url" : "/pwmarco-video-url";
-            const qs = videoType === "live"
-              ? `?parentId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&urlType=penpencilvdo&videoId=${encodeURIComponent(childId)}&topicId=${encodeURIComponent(topicId || childId)}`
-              : `?batchId=${encodeURIComponent(batchId)}&childId=${encodeURIComponent(childId)}&subjectId=${encodeURIComponent(subjectId)}&urlType=penpencilvdo&videoId=${encodeURIComponent(childId)}&topicId=${encodeURIComponent(topicId || childId)}`;
+            try {
+              setStatusMsg("Fetching stream from pwmarco…");
+              const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=`;
+              const controller = new AbortController();
+              const timeoutId = setTimeout(() => controller.abort(), 20000);
+              const primRes = await fetch(`${PROXY_BASE}/pwmarco-primary-stream${primQs}`, { signal: controller.signal });
+              clearTimeout(timeoutId);
 
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 26000);
-            const pwMarcoRes = await fetch(`${PROXY_BASE}${apiEndpoint}${qs}`, { signal: controller.signal });
-            clearTimeout(timeoutId);
-            if (pwMarcoRes.ok) {
-              const data = await pwMarcoRes.json();
-              const pwMarcoOrigin = (typeof data?.baseUrl === "string" && data.baseUrl) || "https://pwmarco.xyz";
-              const sessionCookie = typeof data?.sessionCookie === "string" ? data.sessionCookie : undefined;
-              const normalizeMarcoUrl = (rawUrl: string) =>
-                rawUrl.startsWith("/") ? `${pwMarcoOrigin}${rawUrl}` : rawUrl;
+              if (primRes.ok) {
+                const primData = await primRes.json();
+                const pwMarcoOrigin = (typeof primData?.baseUrl === "string" && primData.baseUrl) || "https://web.pwmarco.xyz";
+                const sessionCookie = typeof primData?.sessionCookie === "string" ? primData.sessionCookie : undefined;
+                const normalizeMarcoUrl = (rawUrl: string) =>
+                  rawUrl.startsWith("/") ? `${pwMarcoOrigin}${rawUrl}` : rawUrl;
 
-              if (data?.v === "1" && data?.d) {
-                const decoded = decodePwMarco(data.d);
-                if (decoded?.success && decoded?.data?.url && !decoded.data.url.includes("ForBiggerBlazes") && !decoded.data.url.includes("sample")) {
-                  videoUrl = normalizeMarcoUrl(decoded.data.url);
+                if (primData?.data?.url) {
+                  videoUrl = normalizeMarcoUrl(primData.data.url);
                   pwMarcoSessionCookie = sessionCookie;
                   pwMarcoOriginResolved = pwMarcoOrigin;
-                  streamContainer = decoded.data.video_container;
-                  if (decoded.data.clearKeys) {
-                    cached = { hlsUrl: "", clearKeys: decoded.data.clearKeys };
+                  streamContainer = primData.data.format || "hls";
+                  if (primData.data.clearKeys) {
+                    cached = { hlsUrl: "", clearKeys: primData.data.clearKeys };
+                  }
+                } else if (primData?.n && primData?.i && primData?.d) {
+                  const decrypted = await decryptPwMarcoV2(primData);
+                  if (decrypted?.src) {
+                    videoUrl = normalizeMarcoUrl(decrypted.src);
+                    pwMarcoSessionCookie = sessionCookie;
+                    pwMarcoOriginResolved = pwMarcoOrigin;
+                    streamContainer = decrypted.format || "hls";
+                    if (decrypted.clearKeys) {
+                      cached = { hlsUrl: "", clearKeys: decrypted.clearKeys };
+                    }
                   }
                 }
-              } else if (data?.success && data?.data?.url && !data.data.url.includes("ForBiggerBlazes") && !data.data.url.includes("sample")) {
-                videoUrl = normalizeMarcoUrl(data.data.url);
-                pwMarcoSessionCookie = sessionCookie;
-                pwMarcoOriginResolved = pwMarcoOrigin;
-                streamContainer = data.data.video_container;
-                if (data.data.clearKeys) {
-                  cached = { hlsUrl: "", clearKeys: data.data.clearKeys };
+              }
+            } catch (e) {
+              console.warn("pwmarco-primary-stream failed, trying fallback endpoints", e);
+            }
+          }
+
+          // Fallback to legacy pwmarco API
+          if (!videoUrl) {
+            try {
+              const apiEndpoint = videoType === "live" ? "/pwmarco-stream-url" : "/pwmarco-video-url";
+              const qs = videoType === "live"
+                ? `?parentId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&urlType=penpencilvdo&videoId=${encodeURIComponent(childId)}&topicId=${encodeURIComponent(topicId || childId)}`
+                : `?batchId=${encodeURIComponent(batchId)}&childId=${encodeURIComponent(childId)}&subjectId=${encodeURIComponent(subjectId)}&urlType=penpencilvdo&videoId=${encodeURIComponent(childId)}&topicId=${encodeURIComponent(topicId || childId)}`;
+
+              const controller = new AbortController();
+              const timeoutId = setTimeout(() => controller.abort(), 20000);
+              const pwMarcoRes = await fetch(`${PROXY_BASE}${apiEndpoint}${qs}`, { signal: controller.signal });
+              clearTimeout(timeoutId);
+              if (pwMarcoRes.ok) {
+                const data = await pwMarcoRes.json();
+                const pwMarcoOrigin = (typeof data?.baseUrl === "string" && data.baseUrl) || "https://web.pwmarco.xyz";
+                const sessionCookie = typeof data?.sessionCookie === "string" ? data.sessionCookie : undefined;
+                const normalizeMarcoUrl = (rawUrl: string) =>
+                  rawUrl.startsWith("/") ? `${pwMarcoOrigin}${rawUrl}` : rawUrl;
+
+                if (data?.data?.url) {
+                  videoUrl = normalizeMarcoUrl(data.data.url);
+                  pwMarcoSessionCookie = sessionCookie;
+                  pwMarcoOriginResolved = pwMarcoOrigin;
+                  streamContainer = data.data.video_container || data.data.format;
+                  if (data.data.clearKeys) {
+                    cached = { hlsUrl: "", clearKeys: data.data.clearKeys };
+                  }
+                } else if (data?.v === "1" && data?.d) {
+                  const decoded = decodePwMarco(data.d);
+                  if (decoded?.success && decoded?.data?.url && !decoded.data.url.includes("ForBiggerBlazes") && !decoded.data.url.includes("sample")) {
+                    videoUrl = normalizeMarcoUrl(decoded.data.url);
+                    pwMarcoSessionCookie = sessionCookie;
+                    pwMarcoOriginResolved = pwMarcoOrigin;
+                    streamContainer = decoded.data.video_container;
+                    if (decoded.data.clearKeys) {
+                      cached = { hlsUrl: "", clearKeys: decoded.data.clearKeys };
+                    }
+                  }
+                } else if (data?.n && data?.i && data?.d) {
+                  const decrypted = await decryptPwMarcoV2(data);
+                  if (decrypted?.src) {
+                    videoUrl = normalizeMarcoUrl(decrypted.src);
+                    pwMarcoSessionCookie = sessionCookie;
+                    pwMarcoOriginResolved = pwMarcoOrigin;
+                    streamContainer = decrypted.format || "hls";
+                    if (decrypted.clearKeys) {
+                      cached = { hlsUrl: "", clearKeys: decrypted.clearKeys };
+                    }
+                  }
                 }
               }
+            } catch (e) {
+              console.warn("pwmarco fetch failed, trying fallbacks", e);
             }
-          } catch (e) {
-            console.warn("pwmarco fetch failed, trying fallbacks", e);
-          }
           }
 
           // 1. Try our stream resolver (decrypts CloudFront signatures and ClearKeys)

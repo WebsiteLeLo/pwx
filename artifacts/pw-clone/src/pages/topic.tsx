@@ -681,15 +681,14 @@ function VideosTabContent({ batchId, subjectId, topicId, contentType }: TabConte
           : null;
 
         const videoId = vid?._id || content._id;
+        const watchUrl = `/watch?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(content._id)}`;
         const tgBotUrl = `https://t.me/AS_MultiverseRoBot?start=${batchId.trim()}_${videoId.trim()}`;
         const done = isCompleted(content._id);
         
         return (
-          <a
+          <Link
             key={content._id}
-            href={tgBotUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={watchUrl}
             className="block text-inherit no-underline"
           >
             <motion.div
@@ -716,9 +715,8 @@ function VideosTabContent({ batchId, subjectId, topicId, contentType }: TabConte
                 )}
                 
                 <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors flex items-center justify-center">
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-500/90 text-white text-xs font-semibold shadow-lg opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-300">
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Watch in Telegram</span>
+                  <div className="w-10 h-10 rounded-full bg-primary/90 text-primary-foreground flex items-center justify-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-300">
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
                   </div>
                 </div>
                 {done && (
@@ -762,7 +760,7 @@ function VideosTabContent({ batchId, subjectId, topicId, contentType }: TabConte
                     {done ? "Completed" : "Mark Done"}
                   </button>
                   <button
-                    title="Download / Watch in Telegram Bot"
+                    title="Download via Telegram"
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
@@ -775,7 +773,7 @@ function VideosTabContent({ batchId, subjectId, topicId, contentType }: TabConte
                 </div>
               </div>
             </motion.div>
-          </a>
+          </Link>
         );
       })}
     </div>

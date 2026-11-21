@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { Readable } from "node:stream";
+import crypto from "node:crypto";
 import { db, siteSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { resolvePdfKey, getResolverDiagnostics } from "../lib/pdfResolver";
@@ -20,10 +21,36 @@ export async function getPwApiUrl() {
   }
 }
 
-const DEFAULT_PWMARCO_URL = "https://pwmarco.xyz";
+const DEFAULT_PWMARCO_URL = "https://web.pwmarco.xyz";
 let cachedPwMarcoUrl = DEFAULT_PWMARCO_URL;
 let cachedPwMarcoAt = 0;
 let latestPwMarcoCookie = "";
+
+function decodeBase64UrlNode(e: string): Buffer {
+  const normalized = e.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((e.length + 3) % 4);
+  return Buffer.from(normalized, "base64");
+}
+
+export function decryptPwMarcoV2Node(e: { n?: string; i?: string; d?: string }): any {
+  if (!e?.n || !e?.i || !e?.d) return null;
+  const t = decodeBase64UrlNode(e.n);
+  const salt = Buffer.from("pwm-env-7c1e", "utf-8");
+  const arr = Buffer.concat([t, salt]);
+  const hash = crypto.createHash("sha256").update(arr).digest();
+
+  const iv = decodeBase64UrlNode(e.i);
+  const cipherWithTag = decodeBase64UrlNode(e.d);
+  const tagLength = 16;
+  if (cipherWithTag.length < tagLength) return null;
+
+  const cipherText = cipherWithTag.subarray(0, cipherWithTag.length - tagLength);
+  const authTag = cipherWithTag.subarray(cipherWithTag.length - tagLength);
+
+  const decipher = crypto.createDecipheriv("aes-256-gcm", hash, iv);
+  decipher.setAuthTag(authTag);
+  const decrypted = Buffer.concat([decipher.update(cipherText), decipher.final()]);
+  return JSON.parse(decrypted.toString("utf-8"));
+}
 
 function extractCookieHeader(headers: Headers): string {
   const rawList: string[] =
@@ -39,7 +66,8 @@ function extractCookieHeader(headers: Headers): string {
     .join("; ");
 }
 
-function rewriteM3u8Manifest(manifestText: string, baseHref: string): string {
+function rewriteM3u8Manifest(manifestText: string, baseHref: string, cookieStr?: string): string {
+  const isPwMarco = baseHref.includes("pwmarco");
   return manifestText
     .split(/\r?\n/)
     .map((line) => {
@@ -48,14 +76,22 @@ function rewriteM3u8Manifest(manifestText: string, baseHref: string): string {
       if (trimmed.startsWith("#")) {
         return line.replace(/URI="([^"]+)"/g, (_m, uri) => {
           try {
-            return `URI="${new URL(uri, baseHref).href}"`;
+            const abs = new URL(uri, baseHref).href;
+            if (isPwMarco) {
+              return `URI="/api/proxy?url=${encodeURIComponent(abs)}${cookieStr ? `&ck=${encodeURIComponent(cookieStr)}` : ""}"`;
+            }
+            return `URI="${abs}"`;
           } catch {
             return `URI="${uri}"`;
           }
         });
       }
       try {
-        return new URL(trimmed, baseHref).href;
+        const abs = new URL(trimmed, baseHref).href;
+        if (isPwMarco) {
+          return `/api/proxy?url=${encodeURIComponent(abs)}${cookieStr ? `&ck=${encodeURIComponent(cookieStr)}` : ""}`;
+        }
+        return abs;
       } catch {
         return line;
       }
@@ -93,6 +129,7 @@ const CDN_HOSTS = [
   "streamvideo.co.in",       // stream.testuk.org DASH CDN
   "stream.testuk.org",       // video-url-details API host
   "pwmarco.xyz",
+  "web.pwmarco.xyz",
   "pwmarco.site",
 ];
 const PDF_HOSTS = ["static.pw.live", "pw.live", "cdn.pw.live", "d2bps9p1kiy4ka.cloudfront.net", "testwave.cc"];
@@ -508,6 +545,118 @@ proxyRouter.get("/own-stream-url", async (req, res) => {
   }
 });
 
+// ── pwmarco primary stream URL proxy (v2 AES-GCM API) ─────────────────────────
+proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
+  const { batchId, subjectId, lectureId, altLectureId, scheduleId, childId, videoId } = req.query as Record<string, string>;
+
+  const effectiveBatchId = batchId || "";
+  let effectiveSubjectId = subjectId || "";
+  if (effectiveSubjectId.includes("[object") || effectiveSubjectId.includes("%5Bobject")) {
+    effectiveSubjectId = "";
+  }
+  const effectiveLectureId = lectureId || childId || videoId || "";
+  const effectiveScheduleId = scheduleId || childId || lectureId || "";
+  const effectiveAltLectureId = altLectureId || "";
+
+  if (!effectiveLectureId) {
+    res.status(400).json({ success: false, error: "Missing lectureId / childId" });
+    return;
+  }
+
+  const base = await getPwMarcoUrl();
+
+  // If subjectId is missing or was corrupted, auto-discover subject candidates from batch details
+  let subjectCandidates = [effectiveSubjectId].filter(Boolean);
+  if (subjectCandidates.length === 0 && effectiveBatchId) {
+    try {
+      const pwApi = await getPwApiUrl();
+      const bRes = await fetch(`${pwApi}/v3/batches/${effectiveBatchId}/details`, {
+        signal: AbortSignal.timeout(6000),
+      });
+      if (bRes.ok) {
+        const bJson: any = await bRes.json();
+        const subjects: any[] = bJson?.data?.subjects || [];
+        for (const s of subjects) {
+          if (s._id && s.slug && !s.slug.includes("notices")) {
+            subjectCandidates.push(s.slug);
+            subjectCandidates.push(s._id);
+          }
+        }
+      }
+    } catch {}
+  }
+  if (subjectCandidates.length === 0) {
+    subjectCandidates = [""];
+  }
+
+  for (const candidateSub of subjectCandidates) {
+    const params = new URLSearchParams({
+      batchId: effectiveBatchId,
+      subjectId: candidateSub,
+      lectureId: effectiveLectureId,
+      altLectureId: effectiveAltLectureId,
+      scheduleId: effectiveScheduleId,
+    });
+
+    const url = `${base}/api/primary-stream?${params.toString()}`;
+    try {
+      const upstream = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "Referer": `${base}/watch?batchId=${effectiveBatchId}`,
+          "Accept": "application/json, text/plain, */*",
+        },
+        signal: AbortSignal.timeout(20000),
+      });
+
+      const cookieStr = extractCookieHeader(upstream.headers);
+      if (cookieStr) {
+        latestPwMarcoCookie = cookieStr;
+      }
+
+      const data: any = await upstream.json().catch(() => null);
+      if (data && typeof data === "object" && data.n && data.i && data.d) {
+        try {
+          const decrypted = decryptPwMarcoV2Node(data);
+          if (decrypted && decrypted.src) {
+            const fullSrc = decrypted.src.startsWith("http") ? decrypted.src : `${base}${decrypted.src.startsWith("/") ? "" : "/"}${decrypted.src}`;
+            res.json({
+              success: true,
+              data: {
+                url: fullSrc,
+                clearKeys: decrypted.clearKeys || null,
+                format: decrypted.format || "hls",
+                title: decrypted.title || "Lecture",
+                sourceId: decrypted.sourceId || null,
+              },
+              raw: decrypted,
+              baseUrl: base,
+              sessionCookie: cookieStr || latestPwMarcoCookie,
+            });
+            return;
+          }
+        } catch (err: any) {
+          req.log.warn({ err }, "pwmarco v2 decryption error");
+        }
+      }
+
+      if (upstream.status === 200 && data) {
+        res.status(200).json({
+          ...data,
+          baseUrl: base,
+          sessionCookie: cookieStr || latestPwMarcoCookie,
+        });
+        return;
+      }
+    } catch (err: any) {
+      // try next candidate
+    }
+  }
+
+  res.status(502).json({ success: false, error: "Stream resolution failed across candidates" });
+  return;
+});
+
 // ── pwmarco video URL proxy ───────────────────────────────────────────────────
 proxyRouter.get("/pwmarco-video-url", async (req, res) => {
   const { batchId, childId, subjectId, urlType, videoId, topicId } = req.query as Record<string, string>;
@@ -526,6 +675,44 @@ proxyRouter.get("/pwmarco-video-url", async (req, res) => {
   }
 
   const base = await getPwMarcoUrl();
+
+  // Try primary-stream first (new web.pwmarco.xyz API)
+  try {
+    const primUrl = `${base}/api/primary-stream?batchId=${encodeURIComponent(batchId || "")}&subjectId=${encodeURIComponent(subjectId || "")}&lectureId=${encodeURIComponent(childId || videoId || "")}&altLectureId=&scheduleId=${encodeURIComponent(childId || videoId || "")}`;
+    const primUpstream = await fetch(primUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Referer": `${base}/watch?batchId=${encodeURIComponent(batchId || "")}`,
+        "Accept": "application/json, text/plain, */*",
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    const primCookie = extractCookieHeader(primUpstream.headers);
+    if (primCookie) latestPwMarcoCookie = primCookie;
+
+    const primData: any = await primUpstream.json();
+    if (primData && typeof primData === "object" && primData.n && primData.i && primData.d) {
+      const decrypted = decryptPwMarcoV2Node(primData);
+      if (decrypted?.src) {
+        const fullSrc = decrypted.src.startsWith("http") ? decrypted.src : `${base}${decrypted.src.startsWith("/") ? "" : "/"}${decrypted.src}`;
+        res.json({
+          success: true,
+          data: {
+            url: fullSrc,
+            clearKeys: decrypted.clearKeys || null,
+            format: decrypted.format || "hls",
+            title: decrypted.title || "Lecture",
+            sourceId: decrypted.sourceId || null,
+          },
+          baseUrl: base,
+          sessionCookie: primCookie || latestPwMarcoCookie,
+        });
+        return;
+      }
+    }
+  } catch (err) {
+    // fallback to legacy /api/get-video-url
+  }
   const params = new URLSearchParams({
     batchId: batchId || "",
     childId: childId || "",
@@ -1309,7 +1496,7 @@ proxyRouter.get("/proxy", async (req, res) => {
           {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             "Origin": parsed.origin,
-            "Referer": `${parsed.origin}/`,
+            "Referer": `${parsed.origin}/watch`,
             "Accept": "*/*",
             ...(effectiveCookie ? { "Cookie": effectiveCookie } : {}),
           },
@@ -1331,6 +1518,11 @@ proxyRouter.get("/proxy", async (req, res) => {
       const headers: Record<string, string> = {};
       if (req.headers.range) headers["Range"] = req.headers.range;
       upstream = await fetch(rawUrl, { headers });
+    }
+
+    const upstreamCookie = extractCookieHeader(upstream.headers);
+    if (upstreamCookie) {
+      latestPwMarcoCookie = upstreamCookie;
     }
 
     const contentType = upstream.headers.get("content-type") || "";
@@ -1359,7 +1551,7 @@ proxyRouter.get("/proxy", async (req, res) => {
       res.status(upstream.status);
       res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
       res.setHeader("Cache-Control", "no-cache");
-      res.end(rewriteM3u8Manifest(m3u8Text, parsed.href));
+      res.end(rewriteM3u8Manifest(m3u8Text, parsed.href, effectiveCookie));
       return;
     }
 

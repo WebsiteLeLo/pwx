@@ -1,7 +1,8 @@
 // Cloudflare Pages Function: High-performance edge proxy for CloudFront / CDN streams
 // Streams video chunks directly at the edge with 0 bandwidth usage on your Render backend server.
 
-function rewriteM3u8Manifest(manifestText: string, baseHref: string): string {
+function rewriteM3u8Manifest(manifestText: string, baseHref: string, cookieStr?: string): string {
+  const isPwMarco = baseHref.includes("pwmarco");
   return manifestText
     .split(/\r?\n/)
     .map((line) => {
@@ -10,14 +11,22 @@ function rewriteM3u8Manifest(manifestText: string, baseHref: string): string {
       if (trimmed.startsWith("#")) {
         return line.replace(/URI="([^"]+)"/g, (_m, uri) => {
           try {
-            return `URI="${new URL(uri, baseHref).href}"`;
+            const abs = new URL(uri, baseHref).href;
+            if (isPwMarco) {
+              return `URI="/api/proxy?url=${encodeURIComponent(abs)}${cookieStr ? `&ck=${encodeURIComponent(cookieStr)}` : ""}"`;
+            }
+            return `URI="${abs}"`;
           } catch {
             return `URI="${uri}"`;
           }
         });
       }
       try {
-        return new URL(trimmed, baseHref).href;
+        const abs = new URL(trimmed, baseHref).href;
+        if (isPwMarco) {
+          return `/api/proxy?url=${encodeURIComponent(abs)}${cookieStr ? `&ck=${encodeURIComponent(cookieStr)}` : ""}`;
+        }
+        return abs;
       } catch {
         return line;
       }
@@ -92,9 +101,10 @@ export async function onRequest(context: { request: Request }): Promise<Response
     });
   }
 
+  const isPwMarco = parsedTarget.hostname.includes("pwmarco");
   const useTargetOrigin =
     Boolean(cookieOverride) ||
-    parsedTarget.hostname.includes("pwmarco") ||
+    isPwMarco ||
     parsedTarget.pathname.includes("/recorded-stream/");
   const upstreamOrigin = useTargetOrigin ? parsedTarget.origin : "https://www.pw.live";
 
@@ -105,7 +115,7 @@ export async function onRequest(context: { request: Request }): Promise<Response
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
   );
   upstreamHeaders.set("Origin", upstreamOrigin);
-  upstreamHeaders.set("Referer", `${upstreamOrigin}/`);
+  upstreamHeaders.set("Referer", isPwMarco ? `${upstreamOrigin}/watch` : `${upstreamOrigin}/`);
   upstreamHeaders.set("Accept", "*/*");
   if (cookieOverride) {
     upstreamHeaders.set("Cookie", cookieOverride);
@@ -161,7 +171,7 @@ export async function onRequest(context: { request: Request }): Promise<Response
     // If HLS M3U8 manifest, absolutize relative segment/key URLs
     if (isHlsManifest && upstream.status < 300) {
       const text = await upstream.text();
-      const rewritten = rewriteM3u8Manifest(text, parsedTarget.href);
+      const rewritten = rewriteM3u8Manifest(text, parsedTarget.href, cookieOverride);
 
       return new Response(rewritten, {
         status: upstream.status,
@@ -180,18 +190,20 @@ export async function onRequest(context: { request: Request }): Promise<Response
     respHeaders.set("Access-Control-Allow-Origin", "*");
     respHeaders.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
     respHeaders.set("Access-Control-Allow-Headers", "*");
-    respHeaders.set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges");
+    respHeaders.set(
+      "Access-Control-Expose-Headers",
+      "Content-Length, Content-Range, Accept-Ranges"
+    );
     respHeaders.delete("x-frame-options");
     respHeaders.delete("content-security-policy");
 
     return new Response(upstream.body, {
       status: upstream.status,
-      statusText: upstream.statusText,
       headers: respHeaders,
     });
   } catch (err: any) {
     return new Response(
-      JSON.stringify({ error: "Upstream fetch failed", details: String(err?.message || err) }),
+      JSON.stringify({ error: "Failed to fetch media stream", message: err?.message }),
       {
         status: 502,
         headers: {
@@ -202,4 +214,3 @@ export async function onRequest(context: { request: Request }): Promise<Response
     );
   }
 }
-
