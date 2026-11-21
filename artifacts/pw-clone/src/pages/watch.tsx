@@ -62,10 +62,12 @@ export default function Watch() {
   const rawSched  = schedData as any;
   const resolvedSubjectId =
     params.subjectId ||
+    rawSched?.batchSubjectId ||
     (typeof rawSched?.subjectId === "object"
       ? rawSched?.subjectId?._id
       : rawSched?.subjectId) ||
     rawSched?.subject?._id ||
+    rawSched?.subject?.slug ||
     "";
   const sp = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const title = schedData?.topic || sp?.get("title") || "Lecture Video";

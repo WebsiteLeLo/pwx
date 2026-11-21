@@ -565,21 +565,41 @@ proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
 
   const base = await getPwMarcoUrl();
 
-  // If subjectId is missing or was corrupted, auto-discover subject candidates from batch details
+  // If subjectId is missing or was corrupted, auto-discover exact subject ID from schedule details or batch details
   let subjectCandidates = [effectiveSubjectId].filter(Boolean);
+  if (effectiveBatchId && effectiveLectureId) {
+    try {
+      const pwApi = await getPwApiUrl();
+      const sRes = await fetch(`${pwApi}/v1/batches/${effectiveBatchId}/subject/any/schedule/${effectiveLectureId}/schedule-details`, {
+        signal: AbortSignal.timeout(3500),
+      });
+      if (sRes.ok) {
+        const sJson: any = await sRes.json();
+        const directSubId = sJson?.data?.batchSubjectId || sJson?.data?.subject?._id || sJson?.data?.subject?.slug;
+        if (directSubId && !subjectCandidates.includes(directSubId)) {
+          subjectCandidates.unshift(directSubId);
+        }
+      }
+    } catch (e: any) {
+      console.error("[primary-stream] auto-subject error:", e?.message);
+    }
+  }
+
+  console.log("[primary-stream] candidate list:", subjectCandidates);
+
   if (subjectCandidates.length === 0 && effectiveBatchId) {
     try {
       const pwApi = await getPwApiUrl();
       const bRes = await fetch(`${pwApi}/v3/batches/${effectiveBatchId}/details`, {
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(4000),
       });
       if (bRes.ok) {
         const bJson: any = await bRes.json();
         const subjects: any[] = bJson?.data?.subjects || [];
         for (const s of subjects) {
-          if (s._id && s.slug && !s.slug.includes("notices")) {
-            subjectCandidates.push(s.slug);
+          if (s._id && !s.slug?.includes("notices")) {
             subjectCandidates.push(s._id);
+            if (s.slug) subjectCandidates.push(s.slug);
           }
         }
       }
@@ -606,7 +626,7 @@ proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
           "Referer": `${base}/watch?batchId=${effectiveBatchId}`,
           "Accept": "application/json, text/plain, */*",
         },
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(8000),
       });
 
       const cookieStr = extractCookieHeader(upstream.headers);

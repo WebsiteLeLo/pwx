@@ -386,71 +386,48 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
           let pwMarcoOriginResolved: string | undefined;
           let streamContainer: string | undefined;
 
-          // 1. Try pwmarco API
-          // 0. Try Own Self-Hosted PW Token Resolver first (no third-party dependency)
+          // 0. Primary: PW Marco v2 primary-stream API (Default & Fast)
           try {
-            const ownController = new AbortController();
-            const ownTimeout = setTimeout(() => ownController.abort(), 12000);
-            const ownRes = await fetch(
-              `${PROXY_BASE}/own-stream-url?batchId=${encodeURIComponent(batchId)}&childId=${encodeURIComponent(childId)}&videoId=${encodeURIComponent(childId)}`,
-              { signal: ownController.signal }
-            );
-            clearTimeout(ownTimeout);
-            if (ownRes.ok) {
-              const ownData = await ownRes.json();
-              if (ownData?.success && typeof ownData?.url === "string" && ownData.url) {
-                videoUrl = ownData.url;
-                streamContainer = typeof ownData.container === "string" ? ownData.container : undefined;
-              }
-            }
-          } catch (e) {
-            console.warn("own-stream-url failed, trying fallbacks", e);
-          }
+            setStatusMsg("Fetching stream from pwmarco…");
+            const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=`;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 15000);
+            const primRes = await fetch(`${PROXY_BASE}/pwmarco-primary-stream${primQs}`, { signal: controller.signal });
+            clearTimeout(timeoutId);
 
-          // 1. Try pwmarco primary-stream API (v2)
-          if (!videoUrl) {
-            try {
-              setStatusMsg("Fetching stream from pwmarco…");
-              const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=`;
-              const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 20000);
-              const primRes = await fetch(`${PROXY_BASE}/pwmarco-primary-stream${primQs}`, { signal: controller.signal });
-              clearTimeout(timeoutId);
+            if (primRes.ok) {
+              const primData = await primRes.json();
+              const pwMarcoOrigin = (typeof primData?.baseUrl === "string" && primData.baseUrl) || "https://web.pwmarco.xyz";
+              const sessionCookie = typeof primData?.sessionCookie === "string" ? primData.sessionCookie : undefined;
+              const normalizeMarcoUrl = (rawUrl: string) =>
+                rawUrl.startsWith("/") ? `${pwMarcoOrigin}${rawUrl}` : rawUrl;
 
-              if (primRes.ok) {
-                const primData = await primRes.json();
-                const pwMarcoOrigin = (typeof primData?.baseUrl === "string" && primData.baseUrl) || "https://web.pwmarco.xyz";
-                const sessionCookie = typeof primData?.sessionCookie === "string" ? primData.sessionCookie : undefined;
-                const normalizeMarcoUrl = (rawUrl: string) =>
-                  rawUrl.startsWith("/") ? `${pwMarcoOrigin}${rawUrl}` : rawUrl;
-
-                if (primData?.data?.url) {
-                  videoUrl = normalizeMarcoUrl(primData.data.url);
+              if (primData?.data?.url) {
+                videoUrl = normalizeMarcoUrl(primData.data.url);
+                pwMarcoSessionCookie = sessionCookie;
+                pwMarcoOriginResolved = pwMarcoOrigin;
+                streamContainer = primData.data.format || "hls";
+                if (primData.data.clearKeys) {
+                  cached = { hlsUrl: "", clearKeys: primData.data.clearKeys };
+                }
+              } else if (primData?.n && primData?.i && primData?.d) {
+                const decrypted = await decryptPwMarcoV2(primData);
+                if (decrypted?.src) {
+                  videoUrl = normalizeMarcoUrl(decrypted.src);
                   pwMarcoSessionCookie = sessionCookie;
                   pwMarcoOriginResolved = pwMarcoOrigin;
-                  streamContainer = primData.data.format || "hls";
-                  if (primData.data.clearKeys) {
-                    cached = { hlsUrl: "", clearKeys: primData.data.clearKeys };
-                  }
-                } else if (primData?.n && primData?.i && primData?.d) {
-                  const decrypted = await decryptPwMarcoV2(primData);
-                  if (decrypted?.src) {
-                    videoUrl = normalizeMarcoUrl(decrypted.src);
-                    pwMarcoSessionCookie = sessionCookie;
-                    pwMarcoOriginResolved = pwMarcoOrigin;
-                    streamContainer = decrypted.format || "hls";
-                    if (decrypted.clearKeys) {
-                      cached = { hlsUrl: "", clearKeys: decrypted.clearKeys };
-                    }
+                  streamContainer = decrypted.format || "hls";
+                  if (decrypted.clearKeys) {
+                    cached = { hlsUrl: "", clearKeys: decrypted.clearKeys };
                   }
                 }
               }
-            } catch (e) {
-              console.warn("pwmarco-primary-stream failed, trying fallback endpoints", e);
             }
+          } catch (e) {
+            console.warn("pwmarco-primary-stream failed, trying fallback endpoints", e);
           }
 
-          // Fallback to legacy pwmarco API
+          // 1. Fallback to legacy pwmarco API
           if (!videoUrl) {
             try {
               const apiEndpoint = videoType === "live" ? "/pwmarco-stream-url" : "/pwmarco-video-url";
@@ -459,7 +436,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 : `?batchId=${encodeURIComponent(batchId)}&childId=${encodeURIComponent(childId)}&subjectId=${encodeURIComponent(subjectId)}&urlType=penpencilvdo&videoId=${encodeURIComponent(childId)}&topicId=${encodeURIComponent(topicId || childId)}`;
 
               const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 20000);
+              const timeoutId = setTimeout(() => controller.abort(), 15000);
               const pwMarcoRes = await fetch(`${PROXY_BASE}${apiEndpoint}${qs}`, { signal: controller.signal });
               clearTimeout(timeoutId);
               if (pwMarcoRes.ok) {
@@ -503,6 +480,28 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               }
             } catch (e) {
               console.warn("pwmarco fetch failed, trying fallbacks", e);
+            }
+          }
+
+          // 2. Try Own Self-Hosted PW Token Resolver
+          if (!videoUrl) {
+            try {
+              const ownController = new AbortController();
+              const ownTimeout = setTimeout(() => ownController.abort(), 8000);
+              const ownRes = await fetch(
+                `${PROXY_BASE}/own-stream-url?batchId=${encodeURIComponent(batchId)}&childId=${encodeURIComponent(childId)}&videoId=${encodeURIComponent(childId)}`,
+                { signal: ownController.signal }
+              );
+              clearTimeout(ownTimeout);
+              if (ownRes.ok) {
+                const ownData = await ownRes.json();
+                if (ownData?.success && typeof ownData?.url === "string" && ownData.url) {
+                  videoUrl = ownData.url;
+                  streamContainer = typeof ownData.container === "string" ? ownData.container : undefined;
+                }
+              }
+            } catch (e) {
+              console.warn("own-stream-url failed, trying fallbacks", e);
             }
           }
 
@@ -594,28 +593,6 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 videoUrl = videoData?.data?.videoUrl;
               }
             } catch {}
-          }
-
-          // 7. Check Telegram AutoTG Resolver cache directly (videos.pwxstudy.site)
-          if (!videoUrl && batchId && childId) {
-            try {
-              setStatusMsg("Checking Telegram stream cache…");
-              const tgBotUrl = buildTelegramUrl(batchId, childId);
-              const tgData = await fetchTelegramVideo({
-                url: tgBotUrl,
-                quality: "720p",
-              });
-              if (
-                tgData?.status === "success" &&
-                (tgData?.direct_watch_url || tgData?.direct_download_url)
-              ) {
-                setUseTelegramPlayer(true);
-                setStatus("ready");
-                return;
-              }
-            } catch (e) {
-              console.warn("Direct Telegram check failed", e);
-            }
           }
 
           if (!videoUrl) throw new Error("No video URL available in video details");
@@ -1458,20 +1435,12 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-semibold bg-violet-600 hover:bg-violet-500 transition-colors shadow-lg shadow-violet-600/30"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Retry Playback
-            </button>
-
-            <button
-              onClick={(e) => { e.stopPropagation(); setUseTelegramPlayer(true); }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-semibold bg-sky-600 hover:bg-sky-500 transition-colors shadow-lg shadow-sky-600/30"
-            >
-              <Bot className="w-3.5 h-3.5" />
-              Play via Telegram Stream
+              Retry PW Marco Stream
             </button>
 
             <button
               onClick={(e) => { e.stopPropagation(); setUseEmbedPlayer(true); }}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-white/80 hover:text-white text-xs font-medium bg-white/10 hover:bg-white/15 transition-colors border border-white/10"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white/80 hover:text-white text-xs font-medium bg-white/10 hover:bg-white/15 transition-colors border border-white/10"
             >
               <Tv className="w-3.5 h-3.5" />
               Try Backup Player
