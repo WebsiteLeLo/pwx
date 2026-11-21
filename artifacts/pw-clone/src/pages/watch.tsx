@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { DrmPlayer, DrmPlayerRef } from "@/components/DrmPlayer";
 import { useScheduleDetails, getPdfUrl, useSlides } from "@/hooks/usePWApi";
-import { ArrowLeft, Send, Layers, X } from "lucide-react";
+import { X } from "lucide-react";
 
 export default function Watch() {
   const [params, setParams] = useState({
@@ -59,7 +59,7 @@ export default function Watch() {
   );
 
   const schedData = scheduleData?.data;
-  const rawSched  = schedData as any;
+  const rawSched = schedData as any;
   const resolvedSubjectId =
     params.subjectId ||
     rawSched?.batchSubjectId ||
@@ -117,73 +117,26 @@ export default function Watch() {
   }
 
   return (
-    <div className="w-full h-screen bg-black flex flex-col font-sans select-none overflow-hidden">
-      {/* ── Top Bar ────────────────────────────────────────────── */}
-      <header className="flex items-center justify-between px-3 sm:px-6 py-2 sm:py-2.5 bg-zinc-950/90 backdrop-blur-md border-b border-zinc-800/80 sticky top-0 z-30 shrink-0">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-          <button
-            onClick={handleGoBack}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white text-xs font-medium transition-colors shrink-0 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Back</span>
-          </button>
+    <div className="w-full h-screen bg-black flex overflow-hidden min-h-0 relative select-none">
+      <div className="flex-1 relative h-full min-w-0 bg-black">
+        <DrmPlayer
+          ref={playerRef}
+          batchId={params.batchId}
+          subjectId={resolvedSubjectId || params.subjectId}
+          childId={params.videoId}
+          title={title}
+          poster={poster}
+          videoType={params.videoType}
+          topicId={params.topicId}
+          attachments={attachments}
+          onOpenSlides={() => setShowSlides(true)}
+          onBack={handleGoBack}
+        />
+      </div>
 
-          <h1 className="text-xs sm:text-sm font-semibold text-zinc-100 truncate">
-            {title}
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {tgBotUrl && (
-            <a
-              href={tgBotUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-400 border border-sky-500/30 hover:border-sky-500/50 text-xs font-semibold transition-all cursor-pointer"
-              title="Open lecture in Telegram Bot"
-            >
-              <Send className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Telegram Bot</span>
-            </a>
-          )}
-
-          {slides.length > 0 && (
-            <button
-              onClick={() => setShowSlides((p) => !p)}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 cursor-pointer ${
-                showSlides
-                  ? "bg-sky-500 text-white shadow-lg shadow-sky-500/20"
-                  : "bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white"
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Slides ({slides.length})</span>
-            </button>
-          )}
-        </div>
-      </header>
-
-      {/* ── Main Player Area ───────────────────────────────────── */}
-      <div className="flex-1 flex overflow-hidden min-h-0 relative">
-        <div className="flex-1 relative h-full min-w-0 bg-black">
-          <DrmPlayer
-            ref={playerRef}
-            batchId={params.batchId}
-            subjectId={resolvedSubjectId || params.subjectId}
-            childId={params.videoId}
-            title={title}
-            poster={poster}
-            videoType={params.videoType}
-            topicId={params.topicId}
-            attachments={attachments}
-            onOpenSlides={() => setShowSlides(true)}
-          />
-        </div>
-
-        {/* ── Slides Drawer ──────────────────────────────────────── */}
-        {showSlides && (
-          <aside className="w-80 h-full bg-zinc-950 border-l border-zinc-800 flex flex-col shrink-0 z-20">
+      {/* ── Slides Drawer ──────────────────────────────────────── */}
+      {showSlides && (
+        <aside className="w-80 h-full bg-zinc-950 border-l border-zinc-800 flex flex-col shrink-0 z-50">
             <div className="flex items-center justify-between p-4 border-b border-zinc-800">
               <h3 className="text-white font-semibold text-sm">Slides Timeline</h3>
               <button
@@ -221,6 +174,5 @@ export default function Watch() {
           </aside>
         )}
       </div>
-    </div>
-  );
-}
+    );
+  }

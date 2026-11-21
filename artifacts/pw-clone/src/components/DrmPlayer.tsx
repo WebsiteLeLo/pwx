@@ -82,6 +82,7 @@ export interface DrmPlayerProps {
   onOpenTimeline?: () => void;
   onOpenSlides?: () => void;
   attachments?: { name: string; url: string }[];
+  onBack?: () => void;
 }
 
 export interface DrmPlayerRef {
@@ -91,8 +92,8 @@ export interface DrmPlayerRef {
 function RwSvg() {
   return (
     <svg width="36" height="36" viewBox="0 0 40 40" fill="none">
-      <path fill="white" d="M9.015 13.232a1.109 1.109 0 0 1 1.475-.125 1.001 1.001 0 0 1 .21 1.407A10.97 10.97 0 0 0 8.153 21.56c0 2.192.66 4.336 1.9 6.176a11.723 11.723 0 0 0 5.09 4.195c2.083.898 4.391 1.2 6.648.868a12.065 12.065 0 0 0 6.072-2.738 11.314 11.314 0 0 0 3.55-5.465c.609-2.112.569-4.348-.115-6.44a11.357 11.357 0 0 0-3.74-5.346 12.1 12.1 0 0 0-6.165-2.538l1.454 1.2a1.006 1.006 0 0 1 .118 1.457 1.098 1.098 0 0 1-.735.358 1.106 1.106 0 0 1-.783-.245L17.68 9.94a1.04 1.04 0 0 1-.278-.354 1 1 0 0 1 .278-1.217l3.768-3.101a1.09 1.09 0 0 1 1.66.571 1.04 1.04 0 0 1-.26.317l-1.622 1.337a14.335 14.335 0 0 1 7.422 2.818 13.46 13.46 0 0 1 4.611 6.253c.873 2.47.978 5.13.303 7.655a13.348 13.348 0 0 1-4.106 6.57 14.243 14.243 0 0 1-7.178 3.35c-2.68.423-5.432.09-7.919-.961a13.867 13.867 0 0 1-6.084-4.958A13.051 13.051 0 0 1 6 21.559c-.01-3.024 1.053-5.961 3.015-8.328Z"/>
-      <path fill="white" d="M16.02 12.927a1.128 1.128 0 0 1-1.536.112l-3.812-3.101a1.032 1.032 0 0 1-.28-.352.991.991 0 0 1 0-.866c.065-.136.16-.256.28-.352l3.813-3.102a1.141 1.141 0 0 1 1.555.093.991.991 0 0 1-.14 1.477l-2.845 2.318 2.847 2.316a.996.996 0 0 1-.144 1.14.883.883 0 0 1-.738.316Z"/>
+      <path fill="white" d="M9.015 13.232a1.109 1.109 0 0 1 1.475-.125 1.001 1.001 0 0 1 .21 1.407A10.97 10.97 0 0 0 8.153 21.56c0 2.192.66 4.336 1.9 6.176a11.723 11.723 0 0 0 5.09 4.195c2.083.898 4.391 1.2 6.648.868a12.065 12.065 0 0 0 6.072-2.738 11.314 11.314 0 0 0 3.55-5.465c.609-2.112.569-4.348-.115-6.44a11.357 11.357 0 0 0-3.74-5.346 12.1 12.1 0 0 0-6.165-2.538l1.454 1.2a1.006 1.006 0 0 1 .118 1.457 1.098 1.098 0 0 1-.735.358 1.106 1.106 0 0 1-.783-.245L17.68 9.94a1.04 1.04 0 0 1-.278-.354 1 1 0 0 1 .278-1.217l3.768-3.101a1.09 1.09 0 0 1 1.66.571 1.04 1.04 0 0 1-.26.317l-1.622 1.337a14.335 14.335 0 0 1 7.422 2.818 13.46 13.46 0 0 1 4.611 6.253c.873 2.47.978 5.13.303 7.655a13.348 13.348 0 0 1-4.106 6.57 14.243 14.243 0 0 1-7.178 3.35c-2.68.423-5.432.09-7.919-.961a13.867 13.867 0 0 1-6.084-4.958A13.051 13.051 0 0 1 6 21.559c-.01-3.024 1.053-5.961 3.015-8.328Z" />
+      <path fill="white" d="M16.02 12.927a1.128 1.128 0 0 1-1.536.112l-3.812-3.101a1.032 1.032 0 0 1-.28-.352.991.991 0 0 1 0-.866c.065-.136.16-.256.28-.352l3.813-3.102a1.141 1.141 0 0 1 1.555.093.991.991 0 0 1-.14 1.477l-2.845 2.318 2.847 2.316a.996.996 0 0 1-.144 1.14.883.883 0 0 1-.738.316Z" />
       <text x="20.5" y="27" textAnchor="middle" fill="white" fontSize="9" fontWeight="bold" fontFamily="sans-serif">10</text>
     </svg>
   );
@@ -101,8 +102,8 @@ function RwSvg() {
 function FwSvg() {
   return (
     <svg width="36" height="36" viewBox="0 0 40 40" fill="none">
-      <path fill="white" d="M30.99 13.236a1.11 1.11 0 0 0-1.496-.15 1.003 1.003 0 0 0-.195 1.43 10.965 10.965 0 0 1 2.548 7.045c.001 2.192-.659 4.337-1.899 6.177a11.726 11.726 0 0 1-5.091 4.196 12.303 12.303 0 0 1-6.65.868 12.071 12.071 0 0 1-6.076-2.737 11.313 11.313 0 0 1-3.55-5.465c-.61-2.112-.57-4.348.114-6.44a11.356 11.356 0 0 1 3.74-5.346 12.107 12.107 0 0 1 6.169-2.538l-1.459 1.2a1.008 1.008 0 0 0-.09 1.433 1.11 1.11 0 0 0 1.49.137l3.77-3.101a1.04 1.04 0 0 0 .278-.353 1 1 0 0 0-.277-1.217l-3.77-3.1a1.12 1.12 0 0 0-1.677.405.995.995 0 0 0 .424.989l1.623 1.337a14.34 14.34 0 0 0-7.421 2.82 13.457 13.457 0 0 0-4.61 6.253 12.916 12.916 0 0 0-.299 7.653 13.345 13.345 0 0 0 4.107 6.567 14.248 14.248 0 0 0 7.18 3.346c2.68.424 5.432.09 7.919-.96 2.486-1.051 4.6-2.774 6.085-4.957a13.045 13.045 0 0 0 2.273-7.342c.012-3.023-1.05-5.96-3.012-8.326Z"/>
-      <path fill="white" d="M24.029 12.931a1.107 1.107 0 0 0 1.52.112l3.77-3.1a1.04 1.04 0 0 0 .277-.353 1 1 0 0 0-.278-1.217l-3.77-3.1a1.12 1.12 0 0 0-1.677.405.993.993 0 0 0 .424.989l2.814 2.316-2.815 2.316a1.007 1.007 0 0 0-.118 1.457Z"/>
+      <path fill="white" d="M30.99 13.236a1.11 1.11 0 0 0-1.496-.15 1.003 1.003 0 0 0-.195 1.43 10.965 10.965 0 0 1 2.548 7.045c.001 2.192-.659 4.337-1.899 6.177a11.726 11.726 0 0 1-5.091 4.196 12.303 12.303 0 0 1-6.65.868 12.071 12.071 0 0 1-6.076-2.737 11.313 11.313 0 0 1-3.55-5.465c-.61-2.112-.57-4.348.114-6.44a11.356 11.356 0 0 1 3.74-5.346 12.107 12.107 0 0 1 6.169-2.538l-1.459 1.2a1.008 1.008 0 0 0-.09 1.433 1.11 1.11 0 0 0 1.49.137l3.77-3.101a1.04 1.04 0 0 0 .278-.353 1 1 0 0 0-.277-1.217l-3.77-3.1a1.12 1.12 0 0 0-1.677.405.995.995 0 0 0 .424.989l1.623 1.337a14.34 14.34 0 0 0-7.421 2.82 13.457 13.457 0 0 0-4.61 6.253 12.916 12.916 0 0 0-.299 7.653 13.345 13.345 0 0 0 4.107 6.567 14.248 14.248 0 0 0 7.18 3.346c2.68.424 5.432.09 7.919-.96 2.486-1.051 4.6-2.774 6.085-4.957a13.045 13.045 0 0 0 2.273-7.342c.012-3.023-1.05-5.96-3.012-8.326Z" />
+      <path fill="white" d="M24.029 12.931a1.107 1.107 0 0 0 1.52.112l3.77-3.1a1.04 1.04 0 0 0 .277-.353 1 1 0 0 0-.278-1.217l-3.77-3.1a1.12 1.12 0 0 0-1.677.405.993.993 0 0 0 .424.989l2.814 2.316-2.815 2.316a1.007 1.007 0 0 0-.118 1.457Z" />
       <text x="20.5" y="27" textAnchor="middle" fill="white" fontSize="9" fontWeight="bold" fontFamily="sans-serif">10</text>
     </svg>
   );
@@ -111,17 +112,17 @@ function FwSvg() {
 function VolumeIcon({ level }: { level: "off" | "low" | "high" }) {
   if (level === "off") return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-      <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM17.25 9.75l4.5 4.5m0-4.5-4.5 4.5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+      <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM17.25 9.75l4.5 4.5m0-4.5-4.5 4.5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
   if (level === "low") return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="white">
-      <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM15.932 7.757a.75.75 0 0 1 1.061 0 6 6 0 0 1 0 8.486.75.75 0 0 1-1.06-1.061 4.5 4.5 0 0 0 0-6.364.75.75 0 0 1 0-1.06Z"/>
+      <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM15.932 7.757a.75.75 0 0 1 1.061 0 6 6 0 0 1 0 8.486.75.75 0 0 1-1.06-1.061 4.5 4.5 0 0 0 0-6.364.75.75 0 0 1 0-1.06Z" />
     </svg>
   );
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="white">
-      <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM18.584 5.106a.75.75 0 0 1 1.06 0c3.808 3.807 3.808 9.98 0 13.788a.75.75 0 0 1-1.06-1.06 8.25 8.25 0 0 0 0-11.668.75.75 0 0 1 0-1.06Z"/><path d="M15.932 7.757a.75.75 0 0 1 1.061 0 6 6 0 0 1 0 8.486.75.75 0 0 1-1.06-1.061 4.5 4.5 0 0 0 0-6.364.75.75 0 0 1 0-1.06Z"/>
+      <path d="M13.5 4.06c0-1.336-1.616-2.005-2.56-1.06l-4.5 4.5H4.508c-1.141 0-2.318.664-2.66 1.905A9.76 9.76 0 0 0 1.5 12c0 .898.121 1.768.35 2.595.341 1.24 1.518 1.905 2.659 1.905h1.93l4.5 4.5c.945.945 2.561.276 2.561-1.06V4.06ZM18.584 5.106a.75.75 0 0 1 1.06 0c3.808 3.807 3.808 9.98 0 13.788a.75.75 0 0 1-1.06-1.06 8.25 8.25 0 0 0 0-11.668.75.75 0 0 1 0-1.06Z" /><path d="M15.932 7.757a.75.75 0 0 1 1.061 0 6 6 0 0 1 0 8.486.75.75 0 0 1-1.06-1.061 4.5 4.5 0 0 0 0-6.364.75.75 0 0 1 0-1.06Z" />
     </svg>
   );
 }
@@ -140,28 +141,28 @@ function CBtn({ onClick, children, title, className = "" }: { onClick?: (e: Reac
 
 export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   batchId, subjectId, childId, poster, title, videoType, topicId,
-  onOpenTimeline, onOpenSlides, attachments
+  onOpenTimeline, onOpenSlides, attachments, onBack
 }, ref) => {
-  const videoRef      = useRef<HTMLVideoElement>(null);
-  const playerRef     = useRef<any>(null);
-  const hlsRef        = useRef<any>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const playerRef = useRef<any>(null);
+  const hlsRef = useRef<any>(null);
   const currentVideoUrlRef = useRef<string>("");
-  const containerRef  = useRef<HTMLDivElement>(null);
-  const seekBarRef    = useRef<HTMLDivElement>(null);
-  const hideTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const seekBarRef = useRef<HTMLDivElement>(null);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resumeSaveRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastTapRef    = useRef<{ time: number; x: number } | null>(null);
-  const touchSeekRef  = useRef(false);
-  const menuRef       = useRef<HTMLDivElement>(null);
+  const lastTapRef = useRef<{ time: number; x: number } | null>(null);
+  const touchSeekRef = useRef(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recoveryAttemptsRef = useRef(0);
 
-  const [status, setStatus]         = useState<Status>("loading");
-  const [statusMsg, setStatusMsg]   = useState("Initializing…");
+  const [status, setStatus] = useState<Status>("loading");
+  const [statusMsg, setStatusMsg] = useState("Initializing…");
   const [loadProgress, setLoadProgress] = useState(0);
-  const [error, setError]           = useState("");
-  const [attempt, setAttempt]       = useState(0);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [useEmbedPlayer, setUseEmbedPlayer] = useState(() => {
     if (typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search);
@@ -183,34 +184,34 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
     seekTo: (t: number) => {
       if (videoRef.current) {
         videoRef.current.currentTime = t;
-        if (videoRef.current.paused) videoRef.current.play().catch(() => {});
+        if (videoRef.current.paused) videoRef.current.play().catch(() => { });
       }
     }
   }));
 
-  const [playing, setPlaying]             = useState(false);
-  const [currentTime, setCurrentTime]     = useState(0);
-  const [duration, setDuration]           = useState(0);
-  const [buffered, setBuffered]           = useState(0);
-  const [volume, setVolume]               = useState(1);
-  const [muted, setMuted]                 = useState(false);
-  const [speed, setSpeed]                 = useState(1);
-  const [fullscreen, setFullscreen]       = useState(false);
-  const [showControls, setShowControls]   = useState(true);
-  const [showSettings, setShowSettings]   = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [buffered, setBuffered] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
   const [settingsPanel, setSettingsPanel] = useState<SettingsPanel>("main");
-  const [seeking, setSeeking]             = useState(false);
-  const [qualities, setQualities]         = useState<QualityTrack[]>([]);
+  const [seeking, setSeeking] = useState(false);
+  const [qualities, setQualities] = useState<QualityTrack[]>([]);
   const [activeQuality, setActiveQuality] = useState<number | "auto">("auto");
-  const [seekTooltip, setSeekTooltip]     = useState<{ time: number; pct: number } | null>(null);
+  const [seekTooltip, setSeekTooltip] = useState<{ time: number; pct: number } | null>(null);
 
   // Download state
   const [downloadState, setDownloadState] = useState<DownloadProgress | null>(null);
   const downloaderRef = useRef<HLSDownloader | null>(null);
-  const [buffering, setBuffering]         = useState(false);
-  const [menuOpen, setMenuOpen]           = useState(false);
-  const [topMenuPanel, setTopMenuPanel]   = useState<"main" | "download" | "attachments">("main");
-  const [isMobile, setIsMobile]           = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [topMenuPanel, setTopMenuPanel] = useState<"main" | "download" | "attachments">("main");
+  const [isMobile, setIsMobile] = useState(false);
   const [customLinkInput, setCustomLinkInput] = useState("");
   const [isSavingCustomLink, setIsSavingCustomLink] = useState(false);
   const [customLinkError, setCustomLinkError] = useState("");
@@ -326,7 +327,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       setDuration(0);
       setQualities([]);
       setActiveQuality("auto");
-      
+
       if (downloaderRef.current) {
         downloaderRef.current.cancel();
         downloaderRef.current = null;
@@ -352,7 +353,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 cached = { hlsUrl: parsed.hlsUrl, clearKeys: parsed.clearKeys };
               }
             }
-          } catch {}
+          } catch { }
         }
 
         // Check URL search parameters for direct stream link or mediaToken
@@ -376,7 +377,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 }
               }
             }
-          } catch {}
+          } catch { }
         }
 
         if (!cached) {
@@ -388,7 +389,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
 
           // 0. Primary: PW Marco v2 primary-stream API (Default & Fast)
           try {
-            setStatusMsg("Fetching stream from pwmarco…");
+            setStatusMsg("Loading video stream…");
             const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=`;
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 15000);
@@ -566,7 +567,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 const pvData = await pvRes.json();
                 videoUrl = pvData?.data?.videoUrl || pvData?.data?.url;
               }
-            } catch {}
+            } catch { }
           }
 
           // 5. Fallback to the slides API if not found
@@ -579,7 +580,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 const slidesData = await slidesRes.json();
                 videoUrl = slidesData?.data?.url;
               }
-            } catch {}
+            } catch { }
           }
 
           // 6. Fallback to the videos API if the URL wasn't found in slides
@@ -592,7 +593,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 const videoData = await videoRes.json();
                 videoUrl = videoData?.data?.videoUrl;
               }
-            } catch {}
+            } catch { }
           }
 
           if (!videoUrl) throw new Error("No video URL available in video details");
@@ -637,11 +638,11 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
 
         // Cleanup any previous player instances
         if (hlsRef.current) {
-          try { hlsRef.current.destroy(); } catch {}
+          try { hlsRef.current.destroy(); } catch { }
           hlsRef.current = null;
         }
         if (playerRef.current) {
-          try { await playerRef.current.destroy(); } catch {}
+          try { await playerRef.current.destroy(); } catch { }
           playerRef.current = null;
         }
 
@@ -731,8 +732,8 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 if (saved > 0 && saved < (video.duration || Infinity) - 5) {
                   video.currentTime = saved;
                 }
-              } catch {}
-              video.play().catch(() => {});
+              } catch { }
+              video.play().catch(() => { });
             }
             return;
           } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -741,7 +742,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             if (!cancelled) {
               recoveryAttemptsRef.current = 0;
               setStatus("ready");
-              video.play().catch(() => {});
+              video.play().catch(() => { });
             }
             return;
           }
@@ -838,7 +839,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                       try {
                         const vUrlObj = new URL(hlsUrl);
                         vUrlObj.searchParams.forEach((val, key) => newParams.set(key, val));
-                      } catch {}
+                      } catch { }
                     }
                     const searchStr = newParams.toString() ? "?" + newParams.toString() : "";
                     request.uris[0] = `${cdnBase}/hls/enc.key${searchStr}`;
@@ -926,8 +927,8 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             if (saved > 0 && saved < (video.duration || Infinity) - 5) {
               video.currentTime = saved;
             }
-          } catch {}
-          video.play().catch(() => {});
+          } catch { }
+          video.play().catch(() => { });
         }
       } catch (err: unknown) {
         if (!cancelled) {
@@ -948,11 +949,11 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       if (hlsRef.current) {
-        try { hlsRef.current.destroy(); } catch {}
+        try { hlsRef.current.destroy(); } catch { }
         hlsRef.current = null;
       }
       if (playerRef.current) {
-        playerRef.current.destroy().catch(() => {});
+        playerRef.current.destroy().catch(() => { });
         playerRef.current = null;
       }
     };
@@ -961,31 +962,31 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    const onTime     = () => setCurrentTime(video.currentTime);
-    const onDur      = () => setDuration(video.duration);
-    const onPlay     = () => { setPlaying(true); setBuffering(false); };
-    const onPause    = () => setPlaying(false);
-    const onVol      = () => { setVolume(video.volume); setMuted(video.muted); };
+    const onTime = () => setCurrentTime(video.currentTime);
+    const onDur = () => setDuration(video.duration);
+    const onPlay = () => { setPlaying(true); setBuffering(false); };
+    const onPause = () => setPlaying(false);
+    const onVol = () => { setVolume(video.volume); setMuted(video.muted); };
     const onProgress = () => {
       if (video.buffered.length > 0) setBuffered(video.buffered.end(video.buffered.length - 1));
     };
-     const onWait     = () => {
-       setBuffering(true);
-       if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
-       const wasPlaying = !video.paused;
-       stallTimerRef.current = setTimeout(() => {
-         stallTimerRef.current = null;
-         if (wasPlaying && !video.paused && video.readyState < 3) {
-           try { localStorage.setItem(RESUME_KEY(childId), String(video.currentTime)); } catch {}
-           scheduleRecovery("Video is taking too long to buffer.");
-         }
-       }, 30000);
-     };
-     const onCanPlay  = () => {
-       setBuffering(false);
-       if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
-       stallTimerRef.current = null;
-     };
+    const onWait = () => {
+      setBuffering(true);
+      if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+      const wasPlaying = !video.paused;
+      stallTimerRef.current = setTimeout(() => {
+        stallTimerRef.current = null;
+        if (wasPlaying && !video.paused && video.readyState < 3) {
+          try { localStorage.setItem(RESUME_KEY(childId), String(video.currentTime)); } catch { }
+          scheduleRecovery("Video is taking too long to buffer.");
+        }
+      }, 30000);
+    };
+    const onCanPlay = () => {
+      setBuffering(false);
+      if (stallTimerRef.current) clearTimeout(stallTimerRef.current);
+      stallTimerRef.current = null;
+    };
     video.addEventListener("timeupdate", onTime);
     video.addEventListener("durationchange", onDur);
     video.addEventListener("loadedmetadata", onDur);
@@ -1013,7 +1014,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
     resumeSaveRef.current = setInterval(() => {
       const v = videoRef.current;
       if (v && v.currentTime > 2) {
-        try { localStorage.setItem(RESUME_KEY(childId), String(v.currentTime)); } catch {}
+        try { localStorage.setItem(RESUME_KEY(childId), String(v.currentTime)); } catch { }
       }
     }, 5000);
     return () => { if (resumeSaveRef.current) clearInterval(resumeSaveRef.current); };
@@ -1137,9 +1138,9 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       currentVideoUrlRef.current ||
       videoRef.current.src;
 
-    const uuidMatch = videoRef.current.src?.match(/\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\//) 
+    const uuidMatch = videoRef.current.src?.match(/\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\//)
       || manifestUrl?.match(/\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\//);
-    
+
     if (!manifestUrl) {
       alert("Unable to fetch video URL for download.");
       return;
@@ -1147,7 +1148,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
 
     let uuid = "";
     if (uuidMatch) uuid = uuidMatch[1];
-    
+
     // Fallback uuid extraction from pimaxer domain
     if (!uuid) {
       const match2 = manifestUrl.match(/streama\.pimaxer\.in\/([0-9a-fA-F\-]+)\//);
@@ -1189,7 +1190,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       if ((video as any).webkitEnterFullscreen) {
         (video as any).webkitEnterFullscreen();
       } else if (el.requestFullscreen) {
-        el.requestFullscreen().catch(() => {});
+        el.requestFullscreen().catch(() => { });
       } else if ((el as any).webkitRequestFullscreen) {
         (el as any).webkitRequestFullscreen();
       } else if ((el as any).mozRequestFullScreen) {
@@ -1197,7 +1198,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       }
     } else {
       if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       } else if ((document as any).webkitExitFullscreen) {
         (document as any).webkitExitFullscreen();
       } else if ((document as any).mozCancelFullScreen) {
@@ -1281,7 +1282,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   }
 
   const played = duration ? currentTime / duration : 0;
-  const buf    = duration ? buffered / duration : 0;
+  const buf = duration ? buffered / duration : 0;
   const qualityLabel = activeQuality === "auto" ? "Auto" : `${activeQuality}p`;
   const speedLabel = speed === 1 ? "Normal" : `${speed}x`;
   const volumeLevel: "off" | "low" | "high" = (muted || volume === 0) ? "off" : volume < 0.5 ? "low" : "high";
@@ -1370,7 +1371,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             <svg className="absolute w-32 h-32 animate-spin" viewBox="0 0 100 100" style={{ animationDuration: '8s' }}>
               <circle cx="50" cy="50" r="48" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" strokeDasharray="2 10" />
             </svg>
-            
+
             <svg className="w-28 h-28 transform -rotate-90" viewBox="0 0 100 100">
               <defs>
                 <linearGradient id="pwxSimpleGradient" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -1394,7 +1395,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 className="transition-all duration-300 ease-out"
               />
             </svg>
-            
+
             {/* Clean Typography */}
             <div className="absolute inset-0 flex flex-col items-center justify-center">
               <span className="text-white/70 text-[10px] font-bold tracking-[0.15em] uppercase mb-0.5">PWX</span>
@@ -1403,7 +1404,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               </span>
             </div>
           </div>
-          
+
           <div className="flex flex-col items-center gap-1.5 z-10 mt-1">
             <p className="text-[12px] text-white/70 font-medium tracking-wide">
               {statusMsg}
@@ -1435,7 +1436,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-semibold bg-violet-600 hover:bg-violet-500 transition-colors shadow-lg shadow-violet-600/30"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Retry PW Marco Stream
+              Retry Stream
             </button>
 
             <button
@@ -1490,7 +1491,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
           </div>
           {downloadState.status === "downloading" && (
             <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
-              <div 
+              <div
                 className="h-full bg-[#5A4BDA] transition-all duration-300"
                 style={{ width: `${(downloadState.downloaded / downloadState.total) * 100}%` }}
               />
@@ -1500,7 +1501,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             <p className="text-xs text-red-400 mt-1">{downloadState.error}</p>
           )}
           {downloadState.status !== "done" && downloadState.status !== "error" && (
-            <button 
+            <button
               className="mt-2 text-xs text-white/60 hover:text-white"
               onClick={(e) => { e.stopPropagation(); downloaderRef.current?.cancel(); setDownloadState(null); downloaderRef.current = null; }}
             >
@@ -1535,9 +1536,9 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             className="flex items-center gap-1 px-1 pt-1 pb-10 flex-shrink-0"
             style={{ background: "linear-gradient(to bottom, rgba(0,0,0,.88) 0%, transparent 100%)" }}
           >
-            <CBtn onClick={() => window.history.back()} title="Back">
+            <CBtn onClick={onBack || (() => window.history.back())} title="Back">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>
+                <path d="M19 12H5" /><path d="M12 19l-7-7 7-7" />
               </svg>
             </CBtn>
             <div className="flex-1 min-w-0 text-[13px] font-semibold text-white/90 truncate leading-snug ml-1">{title}</div>
@@ -1545,7 +1546,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               <div className="relative flex-shrink-0" ref={menuRef}>
                 <CBtn onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }} title="More options">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
-                    <path fillRule="evenodd" d="M10.5 6a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm0 6a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm0 6a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Z" clipRule="evenodd"/>
+                    <path fillRule="evenodd" d="M10.5 6a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm0 6a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Zm0 6a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0Z" clipRule="evenodd" />
                   </svg>
                 </CBtn>
                 {menuOpen && (
@@ -1562,7 +1563,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                             style={{ borderBottom: "1px solid rgba(255,255,255,.07)" }}
                             onClick={() => { setMenuOpen(false); onOpenTimeline(); }}
                           >
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3.167 5.583a.083.083 0 01.166 0v12.834a.083.083 0 01-.167 0V5.583zM5.667 17.333a1 1 0 001 1h10.666a1 1 0 001-1V6.667a1 1 0 00-1-1H6.667a1 1 0 00-1 1v10.666zm4.888-3.3V9.966L13.945 12l-3.39 2.034zM20.666 5.583a.083.083 0 11.167 0v12.834a.083.083 0 01-.166 0V5.583z"/></svg>
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3.167 5.583a.083.083 0 01.166 0v12.834a.083.083 0 01-.167 0V5.583zM5.667 17.333a1 1 0 001 1h10.666a1 1 0 001-1V6.667a1 1 0 00-1-1H6.667a1 1 0 00-1 1v10.666zm4.888-3.3V9.966L13.945 12l-3.39 2.034zM20.666 5.583a.083.083 0 11.167 0v12.834a.083.083 0 01-.166 0V5.583z" /></svg>
                             Timeline
                           </button>
                         )}
@@ -1586,7 +1587,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                             Attachments
                           </button>
                         )}
-                        
+
                         <button
                           className="w-full flex items-center gap-3 px-4 py-3.5 text-white text-[14px] cursor-pointer bg-transparent border-none text-left hover:bg-white/5 transition-colors"
                           style={{ borderBottom: "1px solid rgba(255,255,255,.07)" }}
@@ -1613,7 +1614,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                           style={{ borderBottom: "1px solid rgba(255,255,255,.07)" }}
                           onClick={(e) => { e.stopPropagation(); setTopMenuPanel("main"); }}
                         >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6" /></svg>
                           <span className="text-white text-[14px] font-medium">Select Quality</span>
                         </button>
                         <div className="max-h-[250px] overflow-y-auto no-scrollbar py-1">
@@ -1641,7 +1642,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                           style={{ borderBottom: "1px solid rgba(255,255,255,.07)" }}
                           onClick={(e) => { e.stopPropagation(); setTopMenuPanel("main"); }}
                         >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6" /></svg>
                           <span className="text-white text-[14px] font-medium">Attachments</span>
                         </button>
                         <div className="max-h-[250px] overflow-y-auto no-scrollbar py-1">
@@ -1727,9 +1728,9 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               </CBtn>
               <CBtn onClick={(e) => { e.stopPropagation(); togglePlay(); }} title={playing ? "Pause" : "Play"}>
                 {playing ? (
-                  <svg width="30" height="30" viewBox="0 0 24 24" fill="white"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                  <svg width="30" height="30" viewBox="0 0 24 24" fill="white"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" /></svg>
                 ) : (
-                  <svg width="30" height="30" viewBox="0 0 24 24" fill="white"><path d="M8 5v14l11-7z"/></svg>
+                  <svg width="30" height="30" viewBox="0 0 24 24" fill="white"><path d="M8 5v14l11-7z" /></svg>
                 )}
               </CBtn>
               <CBtn onClick={(e) => { e.stopPropagation(); skip(10); resetHideTimer(); }} title="Forward 10s">
@@ -1768,10 +1769,10 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               {onOpenTimeline && (
                 <CBtn className="hidden lg:flex" onClick={(e) => { e.stopPropagation(); onOpenTimeline(); }} title="Timeline">
                   <svg width="22" height="22" viewBox="0 0 40 40" fill="none">
-                    <path d="M5.1 10a.5.5 0 0 1 .5-.5h.2a.5.5 0 0 1 .5.5v20a.5.5 0 0 1-.5.5h-.2a.5.5 0 0 1-.5-.5V10Z" fill="white"/>
-                    <rect x="10.3" y="10.3" width="19.4" height="19.4" rx="1.2" stroke="white" strokeWidth="1.8" fill="none"/>
-                    <path d="M17.2 17l5.2 3-5.2 3V17Z" fill="white"/>
-                    <path d="M33.7 10a.5.5 0 0 1 .5-.5h.2a.5.5 0 0 1 .5.5v20a.5.5 0 0 1-.5.5h-.2a.5.5 0 0 1-.5-.5V10Z" fill="white"/>
+                    <path d="M5.1 10a.5.5 0 0 1 .5-.5h.2a.5.5 0 0 1 .5.5v20a.5.5 0 0 1-.5.5h-.2a.5.5 0 0 1-.5-.5V10Z" fill="white" />
+                    <rect x="10.3" y="10.3" width="19.4" height="19.4" rx="1.2" stroke="white" strokeWidth="1.8" fill="none" />
+                    <path d="M17.2 17l5.2 3-5.2 3V17Z" fill="white" />
+                    <path d="M33.7 10a.5.5 0 0 1 .5-.5h.2a.5.5 0 0 1 .5.5v20a.5.5 0 0 1-.5.5h-.2a.5.5 0 0 1-.5-.5V10Z" fill="white" />
                   </svg>
                 </CBtn>
               )}
@@ -1784,8 +1785,8 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                   className={showSettings ? "bg-white/15 hover:bg-white/15" : ""}
                 >
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="3"/>
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
                   </svg>
                 </CBtn>
 
@@ -1805,7 +1806,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                           <span className="text-white/75">Speed</span>
                           <div className="flex items-center gap-1 text-white/50 text-[13px]">
                             <span>{speedLabel}</span>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M9 18l6-6-6-6"/></svg>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M9 18l6-6-6-6" /></svg>
                           </div>
                         </button>
                         {qualities.length > 0 && (
@@ -1816,7 +1817,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                             <span className="text-white/75">Quality</span>
                             <div className="flex items-center gap-1 text-white/50 text-[13px]">
                               <span>{qualityLabel}</span>
-                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M9 18l6-6-6-6"/></svg>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M9 18l6-6-6-6" /></svg>
                             </div>
                           </button>
                         )}
@@ -1829,7 +1830,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                           style={{ borderBottom: "1px solid rgba(255,255,255,.07)" }}
                           onClick={() => setSettingsPanel("main")}
                         >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6" /></svg>
                           <span className="text-white text-[14px] font-semibold">Speed</span>
                         </button>
                         {SPEEDS.map((s) => (
@@ -1839,7 +1840,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                             onClick={() => setVideoSpeed(s)}
                           >
                             <span>{s === 1 ? "Normal" : `${s}×`}</span>
-                            {speed === s && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="3"><path d="M20 6L9 17l-5-5"/></svg>}
+                            {speed === s && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="3"><path d="M20 6L9 17l-5-5" /></svg>}
                           </button>
                         ))}
                       </div>
@@ -1851,7 +1852,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                           style={{ borderBottom: "1px solid rgba(255,255,255,.07)" }}
                           onClick={() => setSettingsPanel("main")}
                         >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6"/></svg>
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5"><path d="M15 18l-6-6 6-6" /></svg>
                           <span className="text-white text-[14px] font-semibold">Quality</span>
                         </button>
                         {[{ label: "Auto", value: "auto" as const }, ...qualities.map((q) => ({ label: `${q.height}p`, value: q.height as number | "auto" }))].map((opt) => (
@@ -1861,7 +1862,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                             onClick={() => selectQuality(opt.value)}
                           >
                             <span>{opt.label}</span>
-                            {activeQuality === opt.value && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="3"><path d="M20 6L9 17l-5-5"/></svg>}
+                            {activeQuality === opt.value && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={ACCENT} strokeWidth="3"><path d="M20 6L9 17l-5-5" /></svg>}
                           </button>
                         ))}
                       </div>
@@ -1873,9 +1874,9 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               {/* Fullscreen */}
               <CBtn onClick={(e) => { e.stopPropagation(); toggleFullscreen(); }} title={fullscreen ? "Exit fullscreen" : "Fullscreen (f)"}>
                 {fullscreen ? (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round"><path d="M8 3v3a2 2 0 01-2 2H3M21 8h-3a2 2 0 01-2-2V3M3 16h3a2 2 0 012 2v3M16 21v-3a2 2 0 012-2h3"/></svg>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round"><path d="M8 3v3a2 2 0 01-2 2H3M21 8h-3a2 2 0 01-2-2V3M3 16h3a2 2 0 012 2v3M16 21v-3a2 2 0 012-2h3" /></svg>
                 ) : (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/></svg>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" /></svg>
                 )}
               </CBtn>
             </div>
