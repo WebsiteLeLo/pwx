@@ -140,23 +140,10 @@ export async function resolvePdfUrl(
 ): Promise<string | null> {
   const query = `BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(pdfId)}&HomeworkId=${encodeURIComponent(homeworkId || "")}`;
 
-  // 1. Try backend API server (/api/GetPdf)
-  try {
-    const edgeRes = await fetch(apiUrl(`/GetPdf?${query}`), { signal: AbortSignal.timeout(5000) });
-    if (edgeRes.ok) {
-      const json = await edgeRes.json();
-      if (json.data?.key) {
-        return json.data.fullUrl || ((json.data.baseUrl || "https://static.pw.live/") + json.data.key);
-      }
-    }
-  } catch {
-    // Continue to backend fallback
-  }
-
-  // 2. Try Backend API server (Render or local dev server)
+  // Try backend API server (/api/GetPdf)
   try {
     const backendUrl = apiUrl(`/GetPdf?${query}`);
-    const res = await fetch(backendUrl, { signal: AbortSignal.timeout(6000) });
+    const res = await fetch(backendUrl, { signal: AbortSignal.timeout(10000) });
     if (res.ok) {
       const json = await res.json();
       if (json.data?.key) {

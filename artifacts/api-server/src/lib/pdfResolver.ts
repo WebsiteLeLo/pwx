@@ -1,7 +1,32 @@
 import fs from "fs";
 import path from "path";
+import { db, siteSettingsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 import seedCacheJson from "./seedNotesCache.json";
+
+const DEFAULT_PW_API_URL = "https://pwsecure.gourav23032009.workers.dev/api/pw";
+let cachedPwApiUrl = DEFAULT_PW_API_URL;
+let cachedPwApiAt = 0;
+
+async function getPwApiBaseUrl(): Promise<string> {
+  const now = Date.now();
+  if (now - cachedPwApiAt < 30_000) return cachedPwApiUrl;
+  try {
+    const [setting] = await db
+      .select()
+      .from(siteSettingsTable)
+      .where(eq(siteSettingsTable.key, "pw_api_url"));
+    const val = typeof setting?.value === "string" ? setting.value.trim().replace(/\/+$/, "") : "";
+    if (/^https?:\/\//i.test(val)) {
+      cachedPwApiUrl = val;
+    }
+  } catch {
+    // keep cached/default
+  }
+  cachedPwApiAt = now;
+  return cachedPwApiUrl;
+}
 
 export interface ResolvedPdf {
   _id?: string;
@@ -298,84 +323,173 @@ async function resolveViaCdp(
 /**
  * Resolve via schedule-details from upstream worker API
  */
+function extractAttachmentFromSchedule(
+  sched: any,
+  pdfId: string,
+  homeworkId?: string
+): ResolvedPdf | null {
+  if (!sched) return null;
+
+  const allHomeworks: any[] = [
+    ...(Array.isArray(sched.homeworkIds) ? sched.homeworkIds : []),
+    ...(Array.isArray(sched.dpp?.homeworkIds) ? sched.dpp.homeworkIds : []),
+  ];
+
+  const toResolved = (att: any, fallbackName?: string, fallbackId?: string): ResolvedPdf | null => {
+    const rawKey = typeof att?.key === "string" ? att.key.trim() : "";
+    const rawUrl = typeof att?.url === "string" ? att.url.trim() : "";
+    if (!rawKey && !/^https?:\/\//i.test(rawUrl)) return null;
+
+    const baseUrl = att?.baseUrl || "https://static.pw.live/";
+    const key = rawKey || rawUrl;
+    const fullUrl = rawKey
+      ? rawKey.startsWith("http")
+        ? rawKey
+        : baseUrl + rawKey
+      : rawUrl;
+
+    return {
+      _id: att?._id || fallbackId || pdfId,
+      baseUrl,
+      key,
+      name: att?.name || fallbackName || "Class Notes.pdf",
+      status: att?.status || "Active",
+      type: att?.type || "ADMIN",
+      fullUrl,
+    };
+  };
+
+  let fallbackCandidate: ResolvedPdf | null = null;
+
+  for (const hw of allHomeworks) {
+    const atts = Array.isArray(hw?.attachmentIds) ? hw.attachmentIds : [];
+    for (const att of atts) {
+      const candidate = toResolved(att, hw?.topic, hw?._id);
+      if (!candidate) continue;
+      if (homeworkId && (hw?._id === homeworkId || att?._id === homeworkId)) {
+        return candidate;
+      }
+      if (!fallbackCandidate) {
+        fallbackCandidate = candidate;
+      }
+    }
+  }
+
+  const directAtts = Array.isArray(sched.attachmentIds) ? sched.attachmentIds : [];
+  for (const att of directAtts) {
+    const candidate = toResolved(att, sched?.topic, sched?._id);
+    if (!candidate) continue;
+    if (homeworkId && att?._id === homeworkId) {
+      return candidate;
+    }
+    if (!fallbackCandidate) {
+      fallbackCandidate = candidate;
+    }
+  }
+
+  return fallbackCandidate;
+}
+
+/**
+ * Direct upstream schedule-details resolution (handles Notes, DPPs, and direct attachments)
+ */
 async function resolveViaScheduleDetails(
   batchId: string,
   subjectId: string,
   pdfId: string,
   homeworkId?: string
 ): Promise<ResolvedPdf | null> {
-  try {
-    const url = `https://pwsecure.gourav23032009.workers.dev/api/pw/v1/batches/${encodeURIComponent(batchId)}/subject/${encodeURIComponent(subjectId)}/schedule/${encodeURIComponent(pdfId)}/schedule-details`;
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        "client-id": "5eb393ee95fab7468a79d189",
-        "client-type": "WEB",
-        "client-version": "2.2.7",
-      },
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as any;
-    const sched = json.data;
-    if (!sched) return null;
+  if (!batchId || !pdfId) return null;
 
-    const hwList: any[] = sched.homeworkIds || (sched.dpp && sched.dpp.homeworkIds) || [];
-    for (const hw of hwList) {
-      if (!homeworkId || hw._id === homeworkId) {
-        const atts = hw.attachmentIds || [];
-        for (const att of atts) {
-          if (att.key && typeof att.key === "string" && att.key.trim().length > 0) {
-            const baseUrl = att.baseUrl || "https://static.pw.live/";
-            return {
-              _id: att._id || hw._id || pdfId,
-              baseUrl,
-              key: att.key,
-              name: att.name || hw.topic || "Class Notes.pdf",
-              status: att.status || "Active",
-              type: att.type || "ADMIN",
-              fullUrl: baseUrl + att.key,
-            };
-          }
-        }
-      }
+  const pwApiBase = await getPwApiBaseUrl();
+  const candidateSubjects: string[] = [];
+  if (subjectId) candidateSubjects.push(subjectId);
+  if (SUBJECT_ID_TO_SLUG[subjectId] && !candidateSubjects.includes(SUBJECT_ID_TO_SLUG[subjectId])) {
+    candidateSubjects.push(SUBJECT_ID_TO_SLUG[subjectId]);
+  }
+  if (candidateSubjects.length === 0) return null;
+
+  for (const subj of candidateSubjects) {
+    try {
+      const url = `${pwApiBase}/v1/batches/${encodeURIComponent(batchId)}/subject/${encodeURIComponent(subj)}/schedule/${encodeURIComponent(pdfId)}/schedule-details`;
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+          "client-id": "5eb393ee95fab7468a79d189",
+          "client-type": "WEB",
+          "client-version": "2.2.7",
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) continue;
+      const json = (await res.json()) as any;
+      const resolved = extractAttachmentFromSchedule(json?.data, pdfId, homeworkId);
+      if (resolved) return resolved;
+    } catch {
+      // try next candidate
     }
-  } catch {
-    // ignore
   }
   return null;
 }
 
 /**
- * Cloudflare Pages Edge resolver (routes via pwx.pages.dev edge worker, bypassing datacenter IP bans)
+ * Primary Live PDF Resolver: studyforall-pw.ai.studio/api/GetPdf
+ * Supports BatchId, SubjectId, PdfId, and HomeworkId / AttachmentId.
  */
-async function resolveViaPagesEdge(
+async function resolveViaStudyForAll(
   batchId: string,
   subjectId: string,
   pdfId: string,
-  homeworkId?: string
+  homeworkId?: string,
+  attachmentId?: string
 ): Promise<ResolvedPdf | null> {
-  try {
-    const hwParam = homeworkId ? `&HomeworkId=${encodeURIComponent(homeworkId)}` : "";
-    const url = `https://pwx.pages.dev/api/GetPdf?BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(pdfId)}${hwParam}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-    if (!res.ok) return null;
-    const json = (await res.json()) as any;
-    const d = json.data;
-    if (d && d.key) {
-      const baseUrl = d.baseUrl || "https://static.pw.live/";
-      return {
-        _id: d._id || homeworkId || pdfId,
-        baseUrl,
-        key: d.key,
-        name: d.name || "Class Notes.pdf",
-        status: d.status || "Active",
-        type: d.type || "ADMIN",
-        fullUrl: baseUrl + d.key,
-      };
+  if (!batchId || !pdfId) return null;
+
+  const candidateSubjects: string[] = [];
+  if (subjectId) candidateSubjects.push(subjectId);
+  if (SUBJECT_ID_TO_SLUG[subjectId] && !candidateSubjects.includes(SUBJECT_ID_TO_SLUG[subjectId])) {
+    candidateSubjects.push(SUBJECT_ID_TO_SLUG[subjectId]);
+  }
+  if (candidateSubjects.length === 0) candidateSubjects.push("");
+
+  for (const subj of candidateSubjects) {
+    try {
+      const params = new URLSearchParams({
+        BatchId: batchId,
+        SubjectId: subj,
+        PdfId: pdfId,
+      });
+      if (attachmentId) params.set("AttachmentId", attachmentId);
+      if (homeworkId) params.set("HomeworkId", homeworkId);
+
+      const url = `https://studyforall-pw.ai.studio/api/GetPdf?${params.toString()}`;
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+          "Accept": "application/json, text/plain, */*",
+        },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) continue;
+
+      const json = (await res.json()) as any;
+      const d = json?.data;
+      if (d && d.key) {
+        const baseUrl = d.baseUrl || "https://static.pw.live/";
+        const fullUrl = d.key.startsWith("http") ? d.key : baseUrl + d.key;
+        return {
+          _id: d._id || attachmentId || homeworkId || pdfId,
+          baseUrl,
+          key: d.key,
+          name: d.name || "Class Notes.pdf",
+          status: d.status || "Active",
+          type: d.type || "ADMIN",
+          fullUrl,
+        };
+      }
+    } catch (err) {
+      console.warn("[PdfResolver] studyforall HTTP exception:", err);
     }
-  } catch {
-    // ignore
   }
   return null;
 }
@@ -383,22 +497,26 @@ async function resolveViaPagesEdge(
 /**
  * Master PDF key resolver:
  * 1. Checks memory & persistent disk cache
- * 2. Checks pwthor HTTP API (works on residential IPs, VPS, or localhost)
- * 3. Checks Cloudflare Pages Edge route (bypasses datacenter Cloudflare bot block)
- * 4. Checks direct upstream schedule-details (for normal batches)
- * 5. Checks local Chrome CDP bridge
+ * 2. Checks studyforall-pw.ai.studio/api/GetPdf (primary live source)
+ * 3. Checks direct upstream schedule-details (fallback for Notes & DPPs)
+ * 4. Checks local Chrome CDP bridge (if available)
+ * 5. Checks pwthor HTTP API as legacy fallback
  */
 export async function resolvePdfKey(
   batchId: string,
   subjectId: string,
   pdfId: string,
-  homeworkId?: string
+  homeworkId?: string,
+  attachmentId?: string
 ): Promise<ResolvedPdf | null> {
-  const cacheKey = `${batchId}_${subjectId}_${pdfId}_${homeworkId || ""}`;
+  const cacheKey = `${batchId}_${subjectId}_${pdfId}_${homeworkId || ""}_${attachmentId || ""}`;
 
   // 1. Memory / persistent cache lookup
   if (memoryCache.has(cacheKey)) {
     return memoryCache.get(cacheKey)!;
+  }
+  if (attachmentId && memoryCache.has(attachmentId)) {
+    return memoryCache.get(attachmentId)!;
   }
   if (homeworkId && memoryCache.has(homeworkId)) {
     return memoryCache.get(homeworkId)!;
@@ -407,44 +525,37 @@ export async function resolvePdfKey(
     return memoryCache.get(pdfId)!;
   }
 
-  // 2. Direct Cloud-Compatible HTTP Resolution (pwthor backend with auth token)
-  const httpResolved = await resolveViaPwThorHttp(batchId, subjectId, pdfId, homeworkId);
-  if (httpResolved && httpResolved.key) {
-    memoryCache.set(cacheKey, httpResolved);
-    if (pdfId) memoryCache.set(pdfId, httpResolved);
-    if (homeworkId) memoryCache.set(homeworkId, httpResolved);
+  const cacheAndReturn = (resolved: ResolvedPdf): ResolvedPdf => {
+    memoryCache.set(cacheKey, resolved);
+    if (pdfId) memoryCache.set(pdfId, resolved);
+    if (homeworkId) memoryCache.set(homeworkId, resolved);
+    if (attachmentId) memoryCache.set(attachmentId, resolved);
     savePersistentCache();
-    return httpResolved;
+    return resolved;
+  };
+
+  // 2. Primary live resolver (studyforall-pw.ai.studio)
+  const studyForAllResolved = await resolveViaStudyForAll(batchId, subjectId, pdfId, homeworkId, attachmentId);
+  if (studyForAllResolved && studyForAllResolved.key) {
+    return cacheAndReturn(studyForAllResolved);
   }
 
-  // 2.5 Cloudflare Pages Edge route (bypasses datacenter Cloudflare block)
-  const edgeResolved = await resolveViaPagesEdge(batchId, subjectId, pdfId, homeworkId);
-  if (edgeResolved && edgeResolved.key) {
-    memoryCache.set(cacheKey, edgeResolved);
-    if (pdfId) memoryCache.set(pdfId, edgeResolved);
-    if (homeworkId) memoryCache.set(homeworkId, edgeResolved);
-    savePersistentCache();
-    return edgeResolved;
-  }
-
-  // 3. Direct upstream schedule-details check
+  // 3. Direct upstream schedule-details check (handles Notes, DPPs, and direct attachments)
   const directResolved = await resolveViaScheduleDetails(batchId, subjectId, pdfId, homeworkId);
   if (directResolved && directResolved.key) {
-    memoryCache.set(cacheKey, directResolved);
-    if (pdfId) memoryCache.set(pdfId, directResolved);
-    if (homeworkId) memoryCache.set(homeworkId, directResolved);
-    savePersistentCache();
-    return directResolved;
+    return cacheAndReturn(directResolved);
   }
 
   // 4. Live Chrome DevTools Protocol resolver (local fallback)
   const cdpResolved = await resolveViaCdp(batchId, subjectId, pdfId, homeworkId);
   if (cdpResolved && cdpResolved.key) {
-    memoryCache.set(cacheKey, cdpResolved);
-    if (pdfId) memoryCache.set(pdfId, cdpResolved);
-    if (homeworkId) memoryCache.set(homeworkId, cdpResolved);
-    savePersistentCache();
-    return cdpResolved;
+    return cacheAndReturn(cdpResolved);
+  }
+
+  // 5. Legacy pwthor HTTP API fallback
+  const httpResolved = await resolveViaPwThorHttp(batchId, subjectId, pdfId, homeworkId);
+  if (httpResolved && httpResolved.key) {
+    return cacheAndReturn(httpResolved);
   }
 
   return null;

@@ -1365,14 +1365,15 @@ proxyRouter.get(["/GetPdf", "/get-pdf", "/getPdf"], async (req, res) => {
   const subjectId = (req.query.SubjectId || req.query.subjectId) as string | undefined;
   const pdfId = (req.query.PdfId || req.query.pdfId) as string | undefined;
   const homeworkId = (req.query.HomeworkId || req.query.homeworkId) as string | undefined;
+  const attachmentId = (req.query.AttachmentId || req.query.attachmentId) as string | undefined;
 
-  if (!pdfId && !homeworkId) {
-    res.status(400).json({ error: "Missing PdfId or HomeworkId" });
+  if (!pdfId && !homeworkId && !attachmentId) {
+    res.status(400).json({ error: "Missing PdfId, HomeworkId, or AttachmentId" });
     return;
   }
 
   try {
-    const resolved = await resolvePdfKey(batchId || "", subjectId || "", pdfId || "", homeworkId || "");
+    const resolved = await resolvePdfKey(batchId || "", subjectId || "", pdfId || "", homeworkId || "", attachmentId || "");
     if (!resolved || !resolved.key) {
       res.status(404).json({ error: "Unable to resolve PDF storage key" });
       return;

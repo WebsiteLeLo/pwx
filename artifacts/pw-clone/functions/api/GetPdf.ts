@@ -29,6 +29,7 @@ export async function onRequestGet(context: any): Promise<Response> {
   const rawSubjectId = url.searchParams.get("SubjectId") || url.searchParams.get("subjectId") || "";
   const pdfId = url.searchParams.get("PdfId") || url.searchParams.get("pdfId") || "";
   const homeworkId = url.searchParams.get("HomeworkId") || url.searchParams.get("homeworkId") || "";
+  const attachmentId = url.searchParams.get("AttachmentId") || url.searchParams.get("attachmentId") || "";
 
   if (!batchId || !pdfId) {
     return new Response(JSON.stringify({ error: "Missing required query parameters: BatchId and PdfId" }), {
@@ -44,15 +45,14 @@ export async function onRequestGet(context: any): Promise<Response> {
 
   for (const subj of candidateSubjects) {
     try {
+      const attParam = attachmentId ? `&AttachmentId=${encodeURIComponent(attachmentId)}` : "";
       const hwParam = homeworkId ? `&HomeworkId=${encodeURIComponent(homeworkId)}` : "";
-      const pwthorUrl = `https://pwthor.live/api/GetPdf?BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subj)}&PdfId=${encodeURIComponent(pdfId)}${hwParam}`;
+      const upstreamUrl = `https://studyforall-pw.ai.studio/api/GetPdf?BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subj)}&PdfId=${encodeURIComponent(pdfId)}${attParam}${hwParam}`;
 
-      const res = await fetch(pwthorUrl, {
+      const res = await fetch(upstreamUrl, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-          "Referer": "https://pwthor.live/",
           "Accept": "application/json, text/plain, */*",
-          "Cookie": `auth_token=${PWTHOR_TOKEN}`,
         },
       });
 
