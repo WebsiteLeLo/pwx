@@ -152,11 +152,28 @@ export default function Watch() {
                 <p className="text-zinc-500 text-sm text-center py-4">No slides available.</p>
               ) : (
                 slides.map((slide: any, idx: number) => {
-                  const imgUrl = slide.img?.baseUrl + slide.img?.key;
+                  const imgUrl = (slide.img?.baseUrl || "https://static.pw.live/") + (slide.img?.key || "");
+                  const rawTs = slide.timeStamp ?? slide.timestamp ?? slide.time;
+                  let tsSeconds: number | null = null;
+                  if (typeof rawTs === "number" && Number.isFinite(rawTs) && rawTs >= 0) {
+                    tsSeconds = rawTs;
+                  } else if (typeof rawTs === "string" && /^\d+(\.\d+)?$/.test(rawTs.trim())) {
+                    tsSeconds = parseFloat(rawTs.trim());
+                  }
+                  const fmtTs = tsSeconds !== null
+                    ? `${Math.floor(tsSeconds / 60)}:${String(Math.floor(tsSeconds % 60)).padStart(2, "0")}`
+                    : null;
                   return (
                     <div
                       key={slide._id || idx}
-                      className="bg-zinc-900 rounded-xl overflow-hidden border border-zinc-800 relative group"
+                      onClick={() => {
+                        if (tsSeconds !== null) {
+                          playerRef.current?.seekTo(tsSeconds);
+                        }
+                      }}
+                      className={`bg-zinc-900 rounded-xl overflow-hidden border border-zinc-800 relative group transition-all ${
+                        tsSeconds !== null ? "cursor-pointer hover:border-violet-500/70 hover:ring-1 hover:ring-violet-500/40" : ""
+                      }`}
                     >
                       <img
                         src={imgUrl}
@@ -164,8 +181,9 @@ export default function Watch() {
                         className="w-full h-auto object-cover"
                         loading="lazy"
                       />
-                      <div className="absolute top-2 left-2 bg-black/70 backdrop-blur-md text-white text-[11px] px-2 py-0.5 rounded font-medium">
-                        Slide {idx + 1}
+                      <div className="absolute top-2 left-2 bg-black/75 backdrop-blur-md text-white text-[11px] px-2 py-0.5 rounded font-medium flex items-center gap-1.5">
+                        <span>Slide {idx + 1}</span>
+                        {fmtTs && <span className="text-violet-300 font-mono">{fmtTs}</span>}
                       </div>
                     </div>
                   );

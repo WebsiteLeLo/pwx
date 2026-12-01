@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { usePageMeta, breadcrumbSchema, courseSchema } from "@/hooks/usePageMeta";
-import { useBatchDetails, useTodaysSchedule, useBatchTests, useTestInstructions, getScheduleItemKind, getPdfUrl, type ScheduleItem, type Batch, type Test } from "@/hooks/usePWApi";
+import { useBatchDetails, useTodaysSchedule, useBatchTests, useTestInstructions, getScheduleItemKind, getPdfUrl, resolvePdfUrl, type ScheduleItem, type Batch, type Test } from "@/hooks/usePWApi";
 import { useCustomBatches, MixSubject } from "@/hooks/useCustomBatches";
 import { useEnrolledBatches } from "@/hooks/useEnrolledBatches";
 import { Layout } from "@/components/layout";
@@ -122,15 +122,24 @@ function LiveScheduleCard({ item }: { item: ScheduleItem }) {
     window.location.href = `/watch?${params.toString()}`;
   };
 
-  const handleMaterialOpen = (e: React.MouseEvent) => {
+  const handleMaterialOpen = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!ensureAccessOrRedirect()) return;
     if (item.data.attachmentIds && item.data.attachmentIds.length > 0) {
       const pdfUrl = getPdfUrl(item.data.attachmentIds[0]);
       if (pdfUrl) { window.open(pdfUrl, "_blank", "noopener,noreferrer"); return; }
     }
-    const tap = kind === "dpp" ? "dpp" : "note";
-    window.open(`https://rarestudy.in/schedule-details?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&scheduleId=${encodeURIComponent(scheduleId)}&tap=${tap}`, "_blank", "noopener,noreferrer");
+    const newTab = window.open("", "_blank");
+    if (newTab) newTab.opener = null;
+    try {
+      const resolved = await resolvePdfUrl(batchId, subjectId, scheduleId);
+      if (resolved) {
+        if (newTab) newTab.location.href = resolved;
+        else window.open(resolved, "_blank", "noopener,noreferrer");
+        return;
+      }
+    } catch {}
+    if (newTab) newTab.close();
   };
 
   const cardBorder =

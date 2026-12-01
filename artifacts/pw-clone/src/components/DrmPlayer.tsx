@@ -66,6 +66,24 @@ function formatTime(secs: number): string {
 }
 
 const RESUME_KEY = (id: string) => `pw-resume-${id}`;
+function readSavedResumeTime(id: string): number {
+  try {
+    const raw = localStorage.getItem(RESUME_KEY(id));
+    if (!raw) return 0;
+    if (raw.startsWith("{")) {
+      const parsed = JSON.parse(raw);
+      return Number(parsed?.time) || 0;
+    }
+    return parseFloat(raw) || 0;
+  } catch {
+    return 0;
+  }
+}
+function saveResumeProgress(id: string, time: number, dur: number) {
+  try {
+    localStorage.setItem(RESUME_KEY(id), JSON.stringify({ time, duration: dur || 0 }));
+  } catch { }
+}
 interface QualityTrack { height: number; bandwidth: number; raw: any; }
 type Status = "loading" | "decrypting" | "ready" | "error";
 type SettingsPanel = "main" | "speed" | "quality";
@@ -729,7 +747,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               recoveryAttemptsRef.current = 0;
               setStatus("ready");
               try {
-                const saved = parseFloat(localStorage.getItem(RESUME_KEY(childId)) || "0");
+                const saved = readSavedResumeTime(childId);
                 if (saved > 0 && saved < (video.duration || Infinity) - 5) {
                   video.currentTime = saved;
                 }
@@ -924,7 +942,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
           recoveryAttemptsRef.current = 0;
           setStatus("ready");
           try {
-            const saved = parseFloat(localStorage.getItem(RESUME_KEY(childId)) || "0");
+            const saved = readSavedResumeTime(childId);
             if (saved > 0 && saved < (video.duration || Infinity) - 5) {
               video.currentTime = saved;
             }
@@ -978,7 +996,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
       stallTimerRef.current = setTimeout(() => {
         stallTimerRef.current = null;
         if (wasPlaying && !video.paused && video.readyState < 3) {
-          try { localStorage.setItem(RESUME_KEY(childId), String(video.currentTime)); } catch { }
+          saveResumeProgress(childId, video.currentTime, video.duration);
           scheduleRecovery("Video is taking too long to buffer.");
         }
       }, 30000);
@@ -1015,11 +1033,30 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
     resumeSaveRef.current = setInterval(() => {
       const v = videoRef.current;
       if (v && v.currentTime > 2) {
-        try { localStorage.setItem(RESUME_KEY(childId), String(v.currentTime)); } catch { }
+        saveResumeProgress(childId, v.currentTime, v.duration);
       }
     }, 5000);
     return () => { if (resumeSaveRef.current) clearInterval(resumeSaveRef.current); };
   }, [status, childId]);
+
+  useEffect(() => {
+    if (status !== "ready" || typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: title || "Lecture Video",
+        artist: "PWX Study",
+        ...(poster ? { artwork: [{ src: poster, sizes: "512x512", type: "image/jpeg" }] } : {}),
+      });
+      navigator.mediaSession.setActionHandler("play", () => videoRef.current?.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler("pause", () => videoRef.current?.pause());
+      navigator.mediaSession.setActionHandler("seekbackward", () => {
+        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+      });
+      navigator.mediaSession.setActionHandler("seekforward", () => {
+        if (videoRef.current) videoRef.current.currentTime = Math.min(videoRef.current.duration || Infinity, videoRef.current.currentTime + 10);
+      });
+    } catch { }
+  }, [status, title, poster]);
 
   useEffect(() => {
     const onFS = () => setFullscreen(!!(

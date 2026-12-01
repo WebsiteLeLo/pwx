@@ -684,6 +684,25 @@ function VideosTabContent({ batchId, subjectId, topicId, contentType }: TabConte
         const watchUrl = `/watch?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(content._id)}`;
         const tgBotUrl = `https://t.me/AS_MultiverseRoBot?start=${batchId.trim()}_${videoId.trim()}`;
         const done = isCompleted(content._id);
+
+        let resumeTime = 0;
+        let resumePct = 0;
+        try {
+          const raw = localStorage.getItem(`pw-resume-${content._id}`);
+          if (raw) {
+            if (raw.startsWith("{")) {
+              const parsed = JSON.parse(raw);
+              resumeTime = Number(parsed?.time) || 0;
+              const d = Number(parsed?.duration) || 0;
+              if (d > 0 && resumeTime > 5) resumePct = Math.min(100, Math.round((resumeTime / d) * 100));
+            } else {
+              resumeTime = parseFloat(raw) || 0;
+            }
+          }
+        } catch {}
+        const resumeLabel = resumeTime > 5
+          ? `${Math.floor(resumeTime / 60)}:${String(Math.floor(resumeTime % 60)).padStart(2, "0")}`
+          : "";
         
         return (
           <Link
@@ -726,10 +745,23 @@ function VideosTabContent({ batchId, subjectId, topicId, contentType }: TabConte
                     </div>
                   </div>
                 )}
+                {!done && resumeLabel && (
+                  <div className="absolute bottom-2 left-2 bg-violet-600/90 backdrop-blur-sm px-2 py-0.5 rounded text-[11px] font-medium text-white">
+                    Resume • {resumeLabel}
+                  </div>
+                )}
                 {dur && (
                   <div className="absolute bottom-2 right-2 bg-black/80 px-2 py-0.5 rounded text-xs font-medium text-white flex items-center gap-1">
                     <Clock className="w-3 h-3" />
                     {dur}
+                  </div>
+                )}
+                {(done || resumePct > 0) && (
+                  <div className="absolute bottom-0 inset-x-0 h-1 bg-black/40">
+                    <div
+                      className={`h-full transition-all ${done ? "bg-green-500" : "bg-violet-500"}`}
+                      style={{ width: `${done ? 100 : resumePct}%` }}
+                    />
                   </div>
                 )}
               </div>
