@@ -52,6 +52,42 @@ export function decryptPwMarcoV2Node(e: { n?: string; i?: string; d?: string }):
   return JSON.parse(decrypted.toString("utf-8"));
 }
 
+export function decodePwMarcoV1Node(e: string): any {
+  if (!e || typeof e !== "string") return null;
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const dotIdx = e.indexOf(".");
+  if (dotIdx < 0) return null;
+  const salt = e.slice(0, dotIdx);
+  const b64 = e.slice(dotIdx + 1).replace(/[^A-Za-z0-9+/]/g, "");
+  const bytes: number[] = [];
+  for (let i = 0; i < b64.length; i += 4) {
+    const n = alphabet.indexOf(b64[i]);
+    const o = alphabet.indexOf(b64[i + 1]);
+    const a = alphabet.indexOf(b64[i + 2]);
+    const c = alphabet.indexOf(b64[i + 3]);
+    bytes.push((n << 2) | (o >> 4));
+    if (a >= 0) bytes.push(((15 & o) << 4) | (a >> 2));
+    if (c >= 0) bytes.push(((3 & a) << 6) | c);
+  }
+  bytes.reverse();
+  let h = 0x811c9dc5;
+  const keyStr = "p9Wm4rc0::sEaLv1" + salt;
+  for (let i = 0; i < keyStr.length; i++) {
+    h ^= keyStr.charCodeAt(i);
+    h = Math.imul(h, 0x1000193) >>> 0;
+  }
+  let x = h || 0x9e3779b9;
+  const out = Buffer.alloc(bytes.length);
+  for (let i = 0; i < bytes.length; i++) {
+    x ^= x << 13;
+    x >>>= 0;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    out[i] = (bytes[i] ^ (255 & (x >>>= 0))) & 255;
+  }
+  return JSON.parse(out.toString("utf-8"));
+}
+
 function extractCookieHeader(headers: Headers): string {
   const rawList: string[] =
     typeof (headers as any).getSetCookie === "function"
@@ -610,66 +646,91 @@ proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
   }
 
   for (const candidateSub of subjectCandidates) {
-    const params = new URLSearchParams({
-      batchId: effectiveBatchId,
-      subjectId: candidateSub,
-      lectureId: effectiveLectureId,
-      altLectureId: effectiveAltLectureId,
-      scheduleId: effectiveScheduleId,
-    });
+    const endpoints = [
+      `${base}/api/lecture-stream?${new URLSearchParams({
+        batchId: effectiveBatchId,
+        subjectId: candidateSub,
+        childId: effectiveLectureId,
+      }).toString()}`,
+      `${base}/api/primary-stream?${new URLSearchParams({
+        batchId: effectiveBatchId,
+        subjectId: candidateSub,
+        lectureId: effectiveLectureId,
+        altLectureId: effectiveAltLectureId,
+        scheduleId: effectiveScheduleId,
+      }).toString()}`,
+    ];
 
-    const url = `${base}/api/primary-stream?${params.toString()}`;
-    try {
-      const upstream = await fetch(url, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-          "Referer": `${base}/watch?batchId=${effectiveBatchId}`,
-          "Accept": "application/json, text/plain, */*",
-        },
-        signal: AbortSignal.timeout(8000),
-      });
-
-      const cookieStr = extractCookieHeader(upstream.headers);
-      if (cookieStr) {
-        latestPwMarcoCookie = cookieStr;
-      }
-
-      const data: any = await upstream.json().catch(() => null);
-      if (data && typeof data === "object" && data.n && data.i && data.d) {
-        try {
-          const decrypted = decryptPwMarcoV2Node(data);
-          if (decrypted && decrypted.src) {
-            const fullSrc = decrypted.src.startsWith("http") ? decrypted.src : `${base}${decrypted.src.startsWith("/") ? "" : "/"}${decrypted.src}`;
-            res.json({
-              success: true,
-              data: {
-                url: fullSrc,
-                clearKeys: decrypted.clearKeys || null,
-                format: decrypted.format || "hls",
-                title: decrypted.title || "Lecture",
-                sourceId: decrypted.sourceId || null,
-              },
-              raw: decrypted,
-              baseUrl: base,
-              sessionCookie: cookieStr || latestPwMarcoCookie,
-            });
-            return;
-          }
-        } catch (err: any) {
-          req.log.warn({ err }, "pwmarco v2 decryption error");
-        }
-      }
-
-      if (upstream.status === 200 && data) {
-        res.status(200).json({
-          ...data,
-          baseUrl: base,
-          sessionCookie: cookieStr || latestPwMarcoCookie,
+    for (const url of endpoints) {
+      try {
+        const upstream = await fetch(url, {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Referer": `${base}/watch?batchId=${effectiveBatchId}`,
+            "Accept": "application/json, text/plain, */*",
+          },
+          signal: AbortSignal.timeout(8000),
         });
-        return;
+
+        const cookieStr = extractCookieHeader(upstream.headers);
+        if (cookieStr) {
+          latestPwMarcoCookie = cookieStr;
+        }
+
+        const data: any = await upstream.json().catch(() => null);
+        let decoded: any = null;
+
+        if (data && typeof data === "object" && data.n && data.i && data.d) {
+          try {
+            decoded = decryptPwMarcoV2Node(data);
+          } catch (err: any) {
+            req.log.warn({ err }, "pwmarco v2 decryption error");
+          }
+        } else if (data && typeof data === "object" && data.v === "1" && typeof data.d === "string") {
+          try {
+            decoded = decodePwMarcoV1Node(data.d);
+          } catch (err: any) {
+            req.log.warn({ err }, "pwmarco v1 decryption error");
+          }
+        } else if (upstream.status === 200 && data) {
+          decoded = data;
+        }
+
+        const inner = decoded?.data ?? decoded;
+        const rawSrc =
+          inner?.url ||
+          inner?.mpd_url ||
+          inner?.m3u8_url ||
+          inner?.hls_url ||
+          inner?.videoUrl ||
+          decoded?.src ||
+          "";
+
+        if (rawSrc && typeof rawSrc === "string") {
+          const fullSrc = rawSrc.startsWith("http")
+            ? rawSrc
+            : `${base}${rawSrc.startsWith("/") ? "" : "/"}${rawSrc}`;
+          const isDash =
+            String(inner?.video_container || inner?.format || decoded?.format || "").toLowerCase() === "dash" ||
+            fullSrc.toLowerCase().includes(".mpd");
+          res.json({
+            success: true,
+            data: {
+              url: fullSrc,
+              clearKeys: inner?.clearKeys || decoded?.clearKeys || null,
+              format: isDash ? "dash" : "hls",
+              title: inner?.topic || inner?.title || decoded?.title || "Lecture",
+              sourceId: inner?.sourceId || decoded?.sourceId || null,
+            },
+            raw: decoded,
+            baseUrl: base,
+            sessionCookie: cookieStr || latestPwMarcoCookie,
+          });
+          return;
+        }
+      } catch (err: any) {
+        // try next endpoint/candidate
       }
-    } catch (err: any) {
-      // try next candidate
     }
   }
 
