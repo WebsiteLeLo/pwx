@@ -129,6 +129,7 @@ export default function Watch() {
           videoType={params.videoType}
           topicId={params.topicId}
           attachments={attachments}
+          slides={slides}
           onOpenSlides={() => setShowSlides(true)}
           onBack={handleGoBack}
         />

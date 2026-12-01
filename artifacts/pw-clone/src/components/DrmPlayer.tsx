@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback, useImperativeHandle, forwardRef } from "react";
+import { useEffect, useRef, useState, useCallback, useImperativeHandle, forwardRef, useMemo } from "react";
 import { RefreshCw, ArrowDownToLine, ExternalLink, Play, Tv, Bot } from "lucide-react";
 import { HLSDownloader, DownloadProgress } from "@/lib/hlsDownloader";
 import { apiUrl } from "@/lib/apiUrl";
@@ -82,6 +82,7 @@ export interface DrmPlayerProps {
   onOpenTimeline?: () => void;
   onOpenSlides?: () => void;
   attachments?: { name: string; url: string }[];
+  slides?: any[];
   onBack?: () => void;
 }
 
@@ -141,7 +142,7 @@ function CBtn({ onClick, children, title, className = "" }: { onClick?: (e: Reac
 
 export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   batchId, subjectId, childId, poster, title, videoType, topicId,
-  onOpenTimeline, onOpenSlides, attachments, onBack
+  onOpenTimeline, onOpenSlides, attachments, slides, onBack
 }, ref) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<any>(null);
@@ -1287,6 +1288,73 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   const speedLabel = speed === 1 ? "Normal" : `${speed}x`;
   const volumeLevel: "off" | "low" | "high" = (muted || volume === 0) ? "off" : volume < 0.5 ? "low" : "high";
 
+  const normalizedSlides = useMemo(() => {
+    if (!Array.isArray(slides) || slides.length === 0) return [];
+    const parseTs = (raw: unknown): number | null => {
+      if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) return raw;
+      if (typeof raw === "string") {
+        const trimmed = raw.trim();
+        if (/^\d+(\.\d+)?$/.test(trimmed)) return parseFloat(trimmed);
+        const parts = trimmed.split(":").map((p) => Number(p));
+        if (parts.length >= 2 && parts.every((n) => Number.isFinite(n) && n >= 0)) {
+          return parts.reduce((acc, n) => acc * 60 + n, 0);
+        }
+      }
+      return null;
+    };
+
+    const withImages = slides
+      .map((s: any, idx: number) => {
+        const imageUrl =
+          (s?.img?.baseUrl || s?.img?.key ? `${s.img.baseUrl || "https://static.pw.live/"}${s.img.key || ""}` : "") ||
+          s?.imageUrl ||
+          s?.url ||
+          "";
+        if (!imageUrl) return null;
+        const ts = parseTs(s?.timeStamp ?? s?.timestamp ?? s?.time);
+        return {
+          id: String(s?._id || s?.id || idx),
+          index: idx,
+          name: String(s?.name || `Slide ${idx + 1}`).trim(),
+          timestamp: ts,
+          imageUrl,
+        };
+      })
+      .filter((x): x is { id: string; index: number; name: string; timestamp: number | null; imageUrl: string } => Boolean(x));
+
+    if (withImages.length === 0) return [];
+
+    const hasAnyTs = withImages.some((s) => s.timestamp !== null);
+    if (hasAnyTs) {
+      return withImages
+        .filter((s): s is { id: string; index: number; name: string; timestamp: number; imageUrl: string } => s.timestamp !== null)
+        .sort((a, b) => a.timestamp - b.timestamp)
+        .map((s, idx) => ({ ...s, slideNumber: idx + 1 }));
+    }
+
+    // Fallback when slides have no timestamps: distribute evenly across video duration
+    const totalDur = duration > 0 ? duration : 0;
+    return withImages.map((s, idx) => ({
+      ...s,
+      timestamp: totalDur > 0 ? (idx / withImages.length) * totalDur : idx * 60,
+      slideNumber: idx + 1,
+    }));
+  }, [slides, duration]);
+
+  const activeHoverSlide = useMemo(() => {
+    if (!seekTooltip || normalizedSlides.length === 0) return null;
+    const t = seekTooltip.time;
+    let chosen = normalizedSlides[0];
+    for (let i = 0; i < normalizedSlides.length; i++) {
+      if (normalizedSlides[i].timestamp <= t) {
+        chosen = normalizedSlides[i];
+      } else {
+        break;
+      }
+    }
+    return chosen;
+  }, [seekTooltip, normalizedSlides]);
+
   const hasPanel = !!(onOpenTimeline || onOpenSlides || (attachments && attachments.length > 0));
 
   if (useTelegramPlayer) {
@@ -1675,12 +1743,36 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             {/* Seekbar */}
             <div className="group px-3 pt-3 pb-0 cursor-pointer relative" onClick={(e) => e.stopPropagation()}>
               {seekTooltip && (
-                <div
-                  className="absolute -translate-x-1/2 bg-black/90 text-white text-[11px] font-mono px-2 py-0.5 rounded-md pointer-events-none whitespace-nowrap z-10"
-                  style={{ left: `calc(${seekTooltip.pct * 100}% + 12px)`, bottom: "calc(100% - 8px)" }}
-                >
-                  {formatTime(seekTooltip.time)}
-                </div>
+                activeHoverSlide ? (
+                  <div
+                    className="absolute -translate-x-1/2 pointer-events-none z-20 flex flex-col items-center gap-1.5"
+                    style={{
+                      left: `clamp(96px, calc(${seekTooltip.pct * 100}% + 12px), calc(100% - 96px))`,
+                      bottom: "calc(100% + 2px)",
+                    }}
+                  >
+                    <div className="w-40 sm:w-44 aspect-video rounded-lg overflow-hidden bg-zinc-950 border border-white/25 shadow-[0_8px_28px_rgba(0,0,0,0.85)] relative">
+                      <img
+                        src={activeHoverSlide.imageUrl}
+                        alt={activeHoverSlide.name}
+                        className="w-full h-full object-contain bg-black"
+                      />
+                      <div className="absolute top-1.5 left-1.5 bg-black/75 backdrop-blur-sm text-white text-[10px] font-medium px-1.5 py-0.5 rounded">
+                        Slide {activeHoverSlide.slideNumber}
+                      </div>
+                    </div>
+                    <div className="bg-black/90 text-white text-[11px] font-mono px-2 py-0.5 rounded-md whitespace-nowrap border border-white/10">
+                      {formatTime(seekTooltip.time)}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className="absolute -translate-x-1/2 bg-black/90 text-white text-[11px] font-mono px-2 py-0.5 rounded-md pointer-events-none whitespace-nowrap z-10"
+                    style={{ left: `calc(${seekTooltip.pct * 100}% + 12px)`, bottom: "calc(100% - 8px)" }}
+                  >
+                    {formatTime(seekTooltip.time)}
+                  </div>
+                )
               )}
               <div
                 className="relative h-8 flex items-center"
@@ -1695,6 +1787,16 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                   <div className="absolute inset-0 rounded-full" style={{ background: "rgba(255,255,255,.2)" }} />
                   <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${buf * 100}%`, background: "rgba(255,255,255,.38)" }} />
                   <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${played * 100}%`, background: `linear-gradient(90deg, ${ACCENT}, #8b5cf6)` }} />
+                  {duration > 0 && normalizedSlides.length > 0 && normalizedSlides.map((s) => {
+                    const pct = Math.max(0, Math.min((s.timestamp / duration) * 100, 100));
+                    return (
+                      <div
+                        key={s.id}
+                        className="absolute top-0 bottom-0 w-[2px] bg-white/60 pointer-events-none"
+                        style={{ left: `${pct}%` }}
+                      />
+                    );
+                  })}
                 </div>
                 {/* Thumb */}
                 <div
