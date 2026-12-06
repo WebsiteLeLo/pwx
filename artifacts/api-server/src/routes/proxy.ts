@@ -581,6 +581,63 @@ proxyRouter.get("/own-stream-url", async (req, res) => {
   }
 });
 
+async function resolveViaPeedablu(
+  batchId: string,
+  subjectId: string,
+  childId: string
+): Promise<{
+  url: string;
+  clearKeys: Record<string, string> | null;
+  format: "dash" | "hls";
+  title: string;
+  raw: any;
+} | null> {
+  if (!batchId || !childId) return null;
+  try {
+    const params = new URLSearchParams({
+      batchId,
+      subjectId: subjectId || "",
+      childId,
+    });
+    const res = await fetch(`https://peedablu.com/play.php?${params.toString()}`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data: any = await res.json().catch(() => null);
+    if (!data || data.success === false) return null;
+
+    const inner = data.data ?? data;
+    const streamUrl =
+      inner?.directUrl ||
+      inner?.signedUrl ||
+      data?.directUrl ||
+      data?.signedUrl ||
+      inner?.url ||
+      inner?.streamUrl ||
+      data?.url ||
+      data?.streamUrl ||
+      "";
+    if (!streamUrl || typeof streamUrl !== "string") return null;
+
+    const clearKeys = inner?.clearKeys || data?.clearKeys || null;
+    const isDash = streamUrl.toLowerCase().includes(".mpd");
+    const title = inner?.topic || data?.topic || "Lecture";
+    return {
+      url: streamUrl,
+      clearKeys: clearKeys && typeof clearKeys === "object" && Object.keys(clearKeys).length > 0 ? clearKeys : null,
+      format: isDash ? "dash" : "hls",
+      title,
+      raw: data,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ── pwmarco primary stream URL proxy (v2 AES-GCM API) ─────────────────────────
 proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
   const { batchId, subjectId, lectureId, altLectureId, scheduleId, childId, videoId } = req.query as Record<string, string>;
@@ -646,6 +703,24 @@ proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
   }
 
   for (const candidateSub of subjectCandidates) {
+    // 0. Primary fast resolver: peedablu.com/play.php
+    const peedablu = await resolveViaPeedablu(effectiveBatchId, candidateSub, effectiveLectureId);
+    if (peedablu) {
+      res.json({
+        success: true,
+        data: {
+          url: peedablu.url,
+          clearKeys: peedablu.clearKeys,
+          format: peedablu.format,
+          title: peedablu.title,
+          sourceId: peedablu.raw?.vid || null,
+        },
+        raw: peedablu.raw,
+        baseUrl: base,
+      });
+      return;
+    }
+
     const endpoints = [
       `${base}/api/lecture-stream?${new URLSearchParams({
         batchId: effectiveBatchId,
