@@ -444,7 +444,53 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
               }
             }
           } catch (e) {
-            console.warn("pwmarco-primary-stream failed, trying fallback endpoints", e);
+            console.warn("pwmarco-primary-stream failed, trying direct video.php & fallbacks", e);
+          }
+
+          // 0.5 Direct browser fallback to peedablu.com/video.php (CORS-enabled)
+          if (!videoUrl && batchId && childId) {
+            try {
+              const pParams = new URLSearchParams({
+                batchId,
+                subjectId: subjectId || "",
+                findKey: childId,
+              });
+              const pRes = await fetch(`https://peedablu.com/video.php?${pParams.toString()}`, {
+                signal: AbortSignal.timeout(26000),
+              });
+              if (pRes.ok) {
+                const pData = await pRes.json();
+                const inner = pData?.data ?? pData;
+                let rawUrl: string =
+                  inner?.directUrl ||
+                  inner?.signedUrl ||
+                  pData?.directUrl ||
+                  pData?.signedUrl ||
+                  inner?.video_url ||
+                  pData?.video_url ||
+                  inner?.url ||
+                  pData?.url ||
+                  "";
+                if (rawUrl) {
+                  const cdnMatch = rawUrl.match(/^https?:\/\/[^/]*asmultiverse\.site\/cdn\/(.+)$/i);
+                  if (cdnMatch?.[1]) rawUrl = `https://${cdnMatch[1]}`;
+                  videoUrl = rawUrl;
+                  const cKeys =
+                    inner?.clearKeys ||
+                    pData?.clearKeys ||
+                    (pData?.key_id && pData?.key ? { [pData.key_id]: pData.key } : null) ||
+                    (inner?.key_id && inner?.key ? { [inner.key_id]: inner.key } : null);
+                  if (cKeys) cached = { hlsUrl: "", clearKeys: cKeys };
+                  streamContainer =
+                    String(inner?.videoContainer || pData?.videoContainer || "").toLowerCase() === "dash" ||
+                    rawUrl.toLowerCase().includes(".mpd")
+                      ? "dash"
+                      : "hls";
+                }
+              }
+            } catch (e) {
+              console.warn("direct peedablu video.php failed:", e);
+            }
           }
 
           // 1. Fallback to legacy pwmarco API

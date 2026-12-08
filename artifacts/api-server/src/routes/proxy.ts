@@ -639,26 +639,30 @@ async function resolveViaPeedablu(
   };
 
   // 1. Primary: peedablu.com/video.php?batchId=...&subjectId=...&findKey=...
-  try {
-    const params = new URLSearchParams({
-      batchId,
-      subjectId: subjectId || "",
-      findKey: childId,
-    });
-    const res = await fetch(`https://peedablu.com/video.php?${params.toString()}`, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-      },
-      signal: AbortSignal.timeout(18000),
-    });
-    if (res.ok) {
-      const data: any = await res.json().catch(() => null);
-      const parsed = parsePeedabluPayload(data);
-      if (parsed) return parsed;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const params = new URLSearchParams({
+        batchId,
+        subjectId: subjectId || "",
+        findKey: childId,
+      });
+      const res = await fetch(`https://peedablu.com/video.php?${params.toString()}`, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+          "Accept": "application/json, text/plain, */*",
+        },
+        signal: AbortSignal.timeout(26000),
+      });
+      if (res.ok) {
+        const data: any = await res.json().catch(() => null);
+        const parsed = parsePeedabluPayload(data);
+        if (parsed) return parsed;
+        break;
+      }
+      if (res.status !== 502 && res.status !== 504) break;
+    } catch {
+      // retry once on timeout/network error
     }
-  } catch {
-    // fall through to play.php
   }
 
   // 2. Fallback: peedablu.com/play.php?batchId=...&subjectId=...&childId=...
