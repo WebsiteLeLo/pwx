@@ -430,6 +430,7 @@ export async function resolveWithDynamicResolvers(ctx: {
   for (const resolver of resolvers) {
     const targetUrl = fillUrlTemplate(resolver.urlTemplate, ctx);
     for (let attempt = 0; attempt < 2; attempt++) {
+      const startedAt = Date.now();
       try {
         const res = await fetch(targetUrl, {
           headers: {
@@ -448,9 +449,9 @@ export async function resolveWithDynamicResolvers(ctx: {
           }
           break;
         }
-        if (res.status !== 502 && res.status !== 504) break;
+        if ((res.status !== 502 && res.status !== 504) || Date.now() - startedAt > 8000) break;
       } catch {
-        // retry once on transient timeout
+        if (Date.now() - startedAt > 8000) break;
       }
     }
   }

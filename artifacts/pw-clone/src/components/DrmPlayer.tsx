@@ -411,7 +411,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             setStatusMsg("Loading video stream…");
             const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=`;
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 25000);
+            const timeoutId = setTimeout(() => controller.abort(), 30000);
             const primRes = await fetch(`${PROXY_BASE}/pwmarco-primary-stream${primQs}`, { signal: controller.signal });
             clearTimeout(timeoutId);
 
@@ -483,7 +483,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                   if (cKeys) cached = { hlsUrl: "", clearKeys: cKeys };
                   streamContainer =
                     String(inner?.videoContainer || pData?.videoContainer || "").toLowerCase() === "dash" ||
-                    rawUrl.toLowerCase().includes(".mpd")
+                      rawUrl.toLowerCase().includes(".mpd")
                       ? "dash"
                       : "hls";
                 }
@@ -502,7 +502,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 : `?batchId=${encodeURIComponent(batchId)}&childId=${encodeURIComponent(childId)}&subjectId=${encodeURIComponent(subjectId)}&urlType=penpencilvdo&videoId=${encodeURIComponent(childId)}&topicId=${encodeURIComponent(topicId || childId)}`;
 
               const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 25000);
+              const timeoutId = setTimeout(() => controller.abort(), 30000);
               const pwMarcoRes = await fetch(`${PROXY_BASE}${apiEndpoint}${qs}`, { signal: controller.signal });
               clearTimeout(timeoutId);
               if (pwMarcoRes.ok) {
@@ -1093,7 +1093,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
         artist: "PWX Study",
         ...(poster ? { artwork: [{ src: poster, sizes: "512x512", type: "image/jpeg" }] } : {}),
       });
-      navigator.mediaSession.setActionHandler("play", () => videoRef.current?.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler("play", () => videoRef.current?.play().catch(() => { }));
       navigator.mediaSession.setActionHandler("pause", () => videoRef.current?.pause());
       navigator.mediaSession.setActionHandler("seekbackward", () => {
         if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
