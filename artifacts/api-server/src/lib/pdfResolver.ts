@@ -9,6 +9,32 @@ const DEFAULT_PW_API_URL = "https://pwsecure.gourav23032009.workers.dev/api/pw";
 let cachedPwApiUrl = DEFAULT_PW_API_URL;
 let cachedPwApiAt = 0;
 
+export const DEFAULT_PDF_RESOLVER_URL =
+  "https://studyforall-pw.ai.studio/api/GetPdf?BatchId={batchId}&SubjectId={subjectId}&PdfId={pdfId}&HomeworkId={homeworkId}&AttachmentId={attachmentId}";
+let cachedPdfResolverUrl = DEFAULT_PDF_RESOLVER_URL;
+let cachedPdfResolverAt = 0;
+
+export function invalidatePdfResolverCache(): void {
+  cachedPdfResolverAt = 0;
+}
+
+async function getPdfResolverUrlTemplate(): Promise<string> {
+  const now = Date.now();
+  if (now - cachedPdfResolverAt < 30_000) return cachedPdfResolverUrl;
+  try {
+    const [setting] = await db
+      .select()
+      .from(siteSettingsTable)
+      .where(eq(siteSettingsTable.key, "pdf_resolver_url"));
+    const val = typeof setting?.value === "string" ? setting.value.trim() : "";
+    cachedPdfResolverUrl = /^https?:\/\//i.test(val) ? val : DEFAULT_PDF_RESOLVER_URL;
+  } catch {
+    cachedPdfResolverUrl = DEFAULT_PDF_RESOLVER_URL;
+  }
+  cachedPdfResolverAt = now;
+  return cachedPdfResolverUrl;
+}
+
 async function getPwApiBaseUrl(): Promise<string> {
   const now = Date.now();
   if (now - cachedPwApiAt < 30_000) return cachedPwApiUrl;
@@ -452,17 +478,24 @@ async function resolveViaStudyForAll(
   }
   if (candidateSubjects.length === 0) candidateSubjects.push("");
 
+  const template = await getPdfResolverUrlTemplate();
   for (const subj of candidateSubjects) {
     try {
-      const params = new URLSearchParams({
-        BatchId: batchId,
-        SubjectId: subj,
-        PdfId: pdfId,
+      const url = template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_m, key) => {
+        const map: Record<string, string> = {
+          batchId,
+          BatchId: batchId,
+          subjectId: subj,
+          SubjectId: subj,
+          pdfId,
+          PdfId: pdfId,
+          homeworkId: homeworkId || "",
+          HomeworkId: homeworkId || "",
+          attachmentId: attachmentId || "",
+          AttachmentId: attachmentId || "",
+        };
+        return encodeURIComponent(map[key] ?? "");
       });
-      if (attachmentId) params.set("AttachmentId", attachmentId);
-      if (homeworkId) params.set("HomeworkId", homeworkId);
-
-      const url = `https://studyforall-pw.ai.studio/api/GetPdf?${params.toString()}`;
       const res = await fetch(url, {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",

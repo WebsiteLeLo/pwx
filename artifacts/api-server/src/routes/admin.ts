@@ -3,6 +3,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { db, pool, accessKeysTable, notificationsTable, siteSettingsTable } from "@workspace/db";
 import { eq, and, or, isNull, gt, desc } from "drizzle-orm";
 import { invalidateOwnTokenCache, getOwnPwTokensStatus } from "../lib/ownStreamResolver";
+import {
+  DEFAULT_VIDEO_RESOLVERS,
+  invalidateVideoResolversCache,
+  testSingleResolver,
+  getStreamCacheStats,
+  clearStreamCache,
+} from "../lib/dynamicStreamResolver";
+import { DEFAULT_PDF_RESOLVER_URL, invalidatePdfResolverCache } from "../lib/pdfResolver";
 
 const router = Router();
 const AROLINKS_SOURCE = "arolinks";
@@ -443,11 +451,54 @@ router.put("/admin/settings/:key", adminAuth, async (req, res) => {
       .returning();
     if (req.params.key === "pw_auth_tokens") {
       invalidateOwnTokenCache();
+    } else if (req.params.key === "video_resolvers") {
+      invalidateVideoResolversCache();
+    } else if (req.params.key === "pdf_resolver_url") {
+      invalidatePdfResolverCache();
     }
     res.json(row);
   } catch (e) {
     res.status(500).json({ error: "Failed to update setting" });
   }
+});
+
+// ─── Dynamic Stream & PDF Resolvers (Admin) ───────────────────────
+
+router.get("/admin/resolvers/defaults", adminAuth, (_req, res) => {
+  res.json({
+    videoResolvers: DEFAULT_VIDEO_RESOLVERS,
+    pdfResolverUrl: DEFAULT_PDF_RESOLVER_URL,
+  });
+});
+
+router.post("/admin/resolvers/test", adminAuth, async (req, res) => {
+  try {
+    const { urlTemplate, batchId, subjectId, childId, urlPath, keyIdPath, keyPath, name } = req.body ?? {};
+    if (!urlTemplate || typeof urlTemplate !== "string") {
+      res.status(400).json({ error: "urlTemplate is required" });
+      return;
+    }
+    const result = await testSingleResolver(
+      { urlTemplate, name: name || "Test API", urlPath, keyIdPath, keyPath },
+      {
+        batchId: String(batchId || "698ad3519549b300a5e1cc6a"),
+        subjectId: String(subjectId || "69b5698ee506a608ee297ed1"),
+        childId: String(childId || "6aeed100120614f234bc395a"),
+      }
+    );
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || "Test failed" });
+  }
+});
+
+router.get("/admin/resolvers/cache", adminAuth, (_req, res) => {
+  res.json(getStreamCacheStats());
+});
+
+router.post("/admin/resolvers/cache/clear", adminAuth, (_req, res) => {
+  const cleared = clearStreamCache();
+  res.json({ cleared });
 });
 
 // ─── Admin Auth Check ─────────────────────────────────────────────

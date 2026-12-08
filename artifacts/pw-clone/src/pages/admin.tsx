@@ -5,7 +5,7 @@ import {
   Wrench, AlertTriangle, CheckCircle, Info, AlertCircle, Loader2,
   Send, ToggleLeft, ToggleRight, X, Save, RefreshCw,
   KeyRound, Copy, Ban, Clock3, Globe, Server, RotateCcw, Code2,
-  ChevronDown, ChevronUp, Activity
+  ChevronDown, ChevronUp, Activity, Zap, ArrowUp, ArrowDown, Play, FileText
 } from "lucide-react";
 import {
   DEFAULT_VIDEO_PROXY_URL,
@@ -28,6 +28,11 @@ import {
   useUpdateSetting,
   useCheckPwTokensStatus,
   type PwTokenStatusInfo,
+  useResolverDefaults,
+  useTestResolver,
+  useStreamCacheStats,
+  useClearStreamCache,
+  type VideoResolverConfig,
   verifyAdminKey,
   useAdminAuth,
   useAdminAccessKeys,
@@ -1339,10 +1344,474 @@ function SettingsTab() {
   );
 }
 
+// ─── Stream APIs & Cache Tab ─────────────────────────────────────
+
+function StreamResolversTab() {
+  const { data: settings = [], isLoading } = useAdminSettings();
+  const { data: defaults } = useResolverDefaults();
+  const updateSetting = useUpdateSetting();
+  const testResolver = useTestResolver();
+  const { data: cacheStats, refetch: refetchCache, isFetching: cacheFetching } = useStreamCacheStats();
+  const clearCache = useClearStreamCache();
+  const { toast } = useToast();
+
+  const [resolvers, setResolvers] = useState<VideoResolverConfig[]>([]);
+  const [pdfResolverUrl, setPdfResolverUrl] = useState("");
+  const [advancedOpen, setAdvancedOpen] = useState<Record<string, boolean>>({});
+  const [testCtx, setTestCtx] = useState({
+    batchId: "698ad3519549b300a5e1cc6a",
+    subjectId: "69b5698ee506a608ee297ed1",
+    childId: "6aeed100120614f234bc395a",
+  });
+  const [testResults, setTestResults] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    const vr = (settings as any[]).find((s) => s.key === "video_resolvers");
+    if (Array.isArray(vr?.value) && vr.value.length > 0) {
+      setResolvers(vr.value);
+    } else if (defaults?.videoResolvers) {
+      setResolvers(defaults.videoResolvers);
+    }
+
+    const pr = (settings as any[]).find((s) => s.key === "pdf_resolver_url");
+    if (typeof pr?.value === "string" && pr.value.trim()) {
+      setPdfResolverUrl(pr.value);
+    } else if (defaults?.pdfResolverUrl) {
+      setPdfResolverUrl(defaults.pdfResolverUrl);
+    }
+  }, [settings, defaults]);
+
+  const moveResolver = (idx: number, dir: -1 | 1) => {
+    const next = idx + dir;
+    if (next < 0 || next >= resolvers.length) return;
+    const copy = [...resolvers];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(next, 0, item);
+    setResolvers(copy);
+  };
+
+  const addResolver = () => {
+    const id = `api-${Date.now()}`;
+    setResolvers((prev) => [
+      ...prev,
+      {
+        id,
+        name: `Custom API ${prev.length + 1}`,
+        urlTemplate: "https://example.com/api?batchId={batchId}&subjectId={subjectId}&childId={childId}",
+        enabled: true,
+      },
+    ]);
+  };
+
+  const handleSaveResolvers = async () => {
+    const clean = resolvers
+      .map((r) => ({
+        ...r,
+        name: r.name.trim() || "Stream API",
+        urlTemplate: r.urlTemplate.trim(),
+      }))
+      .filter((r) => /^https?:\/\//i.test(r.urlTemplate));
+
+    if (clean.length === 0) {
+      toast({ title: "Kam se kam ek valid http(s) URL template add karein", variant: "destructive" });
+      return;
+    }
+
+    try {
+      await updateSetting.mutateAsync({ key: "video_resolvers", value: clean });
+      setResolvers(clean);
+      toast({ title: "Video Stream APIs saved! Changes live hain (no redeploy needed)." });
+    } catch {
+      toast({ title: "Failed to save resolvers", variant: "destructive" });
+    }
+  };
+
+  const handleSavePdfResolver = async () => {
+    const trimmed = pdfResolverUrl.trim();
+    if (!/^https?:\/\//i.test(trimmed)) {
+      toast({ title: "Valid http(s) PDF resolver URL daalein", variant: "destructive" });
+      return;
+    }
+    try {
+      await updateSetting.mutateAsync({ key: "pdf_resolver_url", value: trimmed });
+      toast({ title: "PDF Resolver URL saved!" });
+    } catch {
+      toast({ title: "Failed to save PDF resolver", variant: "destructive" });
+    }
+  };
+
+  const handleTest = async (r: VideoResolverConfig) => {
+    setTestResults((prev) => ({ ...prev, [r.id]: { loading: true } }));
+    try {
+      const res = await testResolver.mutateAsync({
+        urlTemplate: r.urlTemplate,
+        name: r.name,
+        urlPath: r.urlPath,
+        keyIdPath: r.keyIdPath,
+        keyPath: r.keyPath,
+        ...testCtx,
+      });
+      setTestResults((prev) => ({ ...prev, [r.id]: res }));
+    } catch (e: any) {
+      setTestResults((prev) => ({
+        ...prev,
+        [r.id]: { ok: false, error: e?.message || "Test failed", elapsedMs: 0 },
+      }));
+    }
+  };
+
+  if (isLoading && resolvers.length === 0) {
+    return (
+      <div className="flex justify-center py-12">
+        <Loader2 className="w-6 h-6 animate-spin text-zinc-400" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-white flex items-center gap-2">
+            <Zap className="w-5 h-5 text-amber-400" />
+            Dynamic Stream &amp; PDF APIs
+          </h2>
+          <p className="text-xs text-zinc-400 mt-1">
+            Yahan se aap bina code edit ya VPS redeploy kiye video aur PDF APIs add, reorder, aur test kar sakte hain.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={addResolver}
+            className="border-zinc-700 text-zinc-200 hover:bg-zinc-800 gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Video API
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleSaveResolvers}
+            disabled={updateSetting.isPending}
+            className="bg-violet-600 hover:bg-violet-500 text-white gap-1.5"
+          >
+            {updateSetting.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            Save Video APIs
+          </Button>
+        </div>
+      </div>
+
+      {/* Test Lecture Context */}
+      <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+            Live API Tester Context
+          </span>
+          <span className="text-[11px] text-zinc-500">
+            Placeholders: <code className="text-amber-300">{"{batchId}"}</code>{" "}
+            <code className="text-amber-300">{"{subjectId}"}</code>{" "}
+            <code className="text-amber-300">{"{childId}"}</code>
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+          <div>
+            <Label className="text-[11px] text-zinc-400">Test batchId</Label>
+            <Input
+              value={testCtx.batchId}
+              onChange={(e) => setTestCtx((p) => ({ ...p, batchId: e.target.value }))}
+              className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono h-8 mt-1"
+            />
+          </div>
+          <div>
+            <Label className="text-[11px] text-zinc-400">Test subjectId</Label>
+            <Input
+              value={testCtx.subjectId}
+              onChange={(e) => setTestCtx((p) => ({ ...p, subjectId: e.target.value }))}
+              className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono h-8 mt-1"
+            />
+          </div>
+          <div>
+            <Label className="text-[11px] text-zinc-400">Test childId / findKey</Label>
+            <Input
+              value={testCtx.childId}
+              onChange={(e) => setTestCtx((p) => ({ ...p, childId: e.target.value }))}
+              className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono h-8 mt-1"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Video Resolver List */}
+      <div className="space-y-3">
+        {resolvers.map((r, idx) => {
+          const tr = testResults[r.id];
+          const isAdv = !!advancedOpen[r.id];
+          return (
+            <div key={r.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <Badge className="bg-zinc-800 text-zinc-300 border-zinc-700 font-mono text-[11px]">
+                    #{idx + 1}
+                  </Badge>
+                  <Input
+                    value={r.name}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setResolvers((prev) => prev.map((x, i) => (i === idx ? { ...x, name: val } : x)));
+                    }}
+                    className="bg-zinc-950 border-zinc-800 text-white text-sm font-medium h-8 w-52"
+                  />
+                  <Switch
+                    checked={r.enabled}
+                    onCheckedChange={(checked) =>
+                      setResolvers((prev) => prev.map((x, i) => (i === idx ? { ...x, enabled: checked } : x)))
+                    }
+                  />
+                  <span className="text-xs text-zinc-400">{r.enabled ? "Active" : "Disabled"}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleTest(r)}
+                    disabled={tr?.loading}
+                    className="border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10 h-8 gap-1 text-xs"
+                  >
+                    {tr?.loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                    Test
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => moveResolver(idx, -1)}
+                    disabled={idx === 0}
+                    className="h-8 w-8 text-zinc-400 hover:text-white"
+                    title="Move Up"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => moveResolver(idx, 1)}
+                    disabled={idx === resolvers.length - 1}
+                    className="h-8 w-8 text-zinc-400 hover:text-white"
+                    title="Move Down"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setResolvers((prev) => prev.filter((_, i) => i !== idx))}
+                    className="h-8 w-8 text-red-400 hover:bg-red-500/10"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <Input
+                  value={r.urlTemplate}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setResolvers((prev) => prev.map((x, i) => (i === idx ? { ...x, urlTemplate: val } : x)));
+                  }}
+                  placeholder="https://example.com/video.php?batchId={batchId}&subjectId={subjectId}&findKey={childId}"
+                  className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono"
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen((p) => ({ ...p, [r.id]: !p[r.id] }))}
+                  className="text-[11px] text-zinc-400 hover:text-zinc-200 flex items-center gap-1"
+                >
+                  <Code2 className="w-3 h-3" />
+                  {isAdv ? "Hide Custom JSON Paths" : "Custom JSON Paths (Optional)"}
+                </button>
+              </div>
+
+              {isAdv && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
+                  <div>
+                    <Label className="text-[11px] text-zinc-400">URL JSON Path (e.g. data.stream)</Label>
+                    <Input
+                      value={r.urlPath || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setResolvers((prev) => prev.map((x, i) => (i === idx ? { ...x, urlPath: val } : x)));
+                      }}
+                      placeholder="auto-detect"
+                      className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono h-8 mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-zinc-400">Key ID Path (e.g. data.kid)</Label>
+                    <Input
+                      value={r.keyIdPath || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setResolvers((prev) => prev.map((x, i) => (i === idx ? { ...x, keyIdPath: val } : x)));
+                      }}
+                      placeholder="auto-detect"
+                      className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono h-8 mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-zinc-400">Key Path (e.g. data.key)</Label>
+                    <Input
+                      value={r.keyPath || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setResolvers((prev) => prev.map((x, i) => (i === idx ? { ...x, keyPath: val } : x)));
+                      }}
+                      placeholder="auto-detect"
+                      className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono h-8 mt-1"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {tr && !tr.loading && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs font-mono space-y-1 ${
+                    tr.ok
+                      ? "bg-emerald-950/30 border-emerald-500/30 text-emerald-300"
+                      : "bg-red-950/30 border-red-500/30 text-red-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">
+                      {tr.ok ? `PASS (${tr.resolved?.format?.toUpperCase()})` : `FAIL${tr.httpStatus ? ` (HTTP ${tr.httpStatus})` : ""}`}
+                    </span>
+                    <span className="text-zinc-400">{tr.elapsedMs} ms</span>
+                  </div>
+                  {tr.ok ? (
+                    <div className="text-[11px] text-zinc-300 truncate">
+                      URL: {tr.resolved?.url} | ClearKeys: {tr.resolved?.clearKeys ? "Yes" : "No"}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-red-300 break-all">
+                      {tr.error}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* PDF Resolver URL */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <Label className="text-white font-semibold text-base flex items-center gap-2">
+              <FileText className="w-4 h-4 text-sky-400" />
+              PDF Resolver URL Template
+            </Label>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Placeholders: <code className="text-sky-300">{"{batchId}"}</code>,{" "}
+              <code className="text-sky-300">{"{subjectId}"}</code>,{" "}
+              <code className="text-sky-300">{"{pdfId}"}</code>,{" "}
+              <code className="text-sky-300">{"{homeworkId}"}</code>,{" "}
+              <code className="text-sky-300">{"{attachmentId}"}</code>
+            </p>
+          </div>
+          <div className="flex gap-2">
+            {defaults?.pdfResolverUrl && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPdfResolverUrl(defaults.pdfResolverUrl)}
+                className="border-zinc-700 text-zinc-300 hover:bg-zinc-800 gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Reset
+              </Button>
+            )}
+            <Button
+              size="sm"
+              onClick={handleSavePdfResolver}
+              disabled={updateSetting.isPending}
+              className="bg-sky-600 hover:bg-sky-500 text-white gap-1.5"
+            >
+              <Save className="w-3.5 h-3.5" /> Save PDF API
+            </Button>
+          </div>
+        </div>
+        <Input
+          value={pdfResolverUrl}
+          onChange={(e) => setPdfResolverUrl(e.target.value)}
+          className="bg-zinc-950 border-zinc-800 text-zinc-200 text-xs font-mono"
+        />
+      </div>
+
+      {/* Stream Cache Status */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="text-white font-semibold text-base flex items-center gap-2">
+              <Server className="w-4 h-4 text-violet-400" />
+              Signed Stream Cache ({cacheStats?.active ?? 0} active)
+            </h3>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Resolved signed URLs aur ClearKeys <code className="text-zinc-300">signatureExpireAt</code> tak memory mein cache rehte hain taaki repeat load instant ho.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetchCache()}
+              disabled={cacheFetching}
+              className="border-zinc-700 text-zinc-300 hover:bg-zinc-800 gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${cacheFetching ? "animate-spin" : ""}`} /> Refresh
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                const res = await clearCache.mutateAsync();
+                toast({ title: `Cleared ${res.cleared} cached stream(s)` });
+              }}
+              disabled={clearCache.isPending}
+              className="border-red-500/40 text-red-400 hover:bg-red-500/10 gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Clear Cache
+            </Button>
+          </div>
+        </div>
+        {cacheStats && cacheStats.entries.length > 0 && (
+          <div className="max-h-40 overflow-y-auto space-y-1 pt-1">
+            {cacheStats.entries.map((e) => (
+              <div
+                key={e.key}
+                className="flex items-center justify-between text-[11px] font-mono bg-zinc-950/70 border border-zinc-800/70 rounded px-2.5 py-1.5 text-zinc-300"
+              >
+                <span className="truncate max-w-[55%]">{e.key}</span>
+                <span className="text-zinc-400">
+                  {e.source} • {e.format.toUpperCase()} • {Math.floor(e.expiresInSec / 60)}m left
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Admin Panel ─────────────────────────────────────────────
 
 const TABS = [
   { id: "notifications", label: "Notifications", Icon: Bell },
+  { id: "resolvers",     label: "Stream APIs",   Icon: Zap },
   { id: "settings",      label: "Settings",      Icon: Settings },
 ];
 
@@ -1407,6 +1876,7 @@ export default function AdminPanel() {
             transition={{ duration: 0.15 }}
           >
             {tab === "notifications" && <NotificationsTab />}
+            {tab === "resolvers" && <StreamResolversTab />}
             {tab === "settings" && <SettingsTab />}
           </motion.div>
         </AnimatePresence>

@@ -6,6 +6,11 @@ import { eq } from "drizzle-orm";
 import { resolvePdfKey, getResolverDiagnostics } from "../lib/pdfResolver";
 import { resolveStreamWithVidcloud } from "../lib/streamResolver";
 import { resolveWithOwnPwTokens } from "../lib/ownStreamResolver";
+import {
+  resolveWithDynamicResolvers,
+  decodePwMarcoV1Node,
+  decryptPwMarcoV2Node,
+} from "../lib/dynamicStreamResolver";
 
 const proxyRouter = Router();
 
@@ -25,68 +30,6 @@ const DEFAULT_PWMARCO_URL = "https://web.pwmarco.xyz";
 let cachedPwMarcoUrl = DEFAULT_PWMARCO_URL;
 let cachedPwMarcoAt = 0;
 let latestPwMarcoCookie = "";
-
-function decodeBase64UrlNode(e: string): Buffer {
-  const normalized = e.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((e.length + 3) % 4);
-  return Buffer.from(normalized, "base64");
-}
-
-export function decryptPwMarcoV2Node(e: { n?: string; i?: string; d?: string }): any {
-  if (!e?.n || !e?.i || !e?.d) return null;
-  const t = decodeBase64UrlNode(e.n);
-  const salt = Buffer.from("pwm-env-7c1e", "utf-8");
-  const arr = Buffer.concat([t, salt]);
-  const hash = crypto.createHash("sha256").update(arr).digest();
-
-  const iv = decodeBase64UrlNode(e.i);
-  const cipherWithTag = decodeBase64UrlNode(e.d);
-  const tagLength = 16;
-  if (cipherWithTag.length < tagLength) return null;
-
-  const cipherText = cipherWithTag.subarray(0, cipherWithTag.length - tagLength);
-  const authTag = cipherWithTag.subarray(cipherWithTag.length - tagLength);
-
-  const decipher = crypto.createDecipheriv("aes-256-gcm", hash, iv);
-  decipher.setAuthTag(authTag);
-  const decrypted = Buffer.concat([decipher.update(cipherText), decipher.final()]);
-  return JSON.parse(decrypted.toString("utf-8"));
-}
-
-export function decodePwMarcoV1Node(e: string): any {
-  if (!e || typeof e !== "string") return null;
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  const dotIdx = e.indexOf(".");
-  if (dotIdx < 0) return null;
-  const salt = e.slice(0, dotIdx);
-  const b64 = e.slice(dotIdx + 1).replace(/[^A-Za-z0-9+/]/g, "");
-  const bytes: number[] = [];
-  for (let i = 0; i < b64.length; i += 4) {
-    const n = alphabet.indexOf(b64[i]);
-    const o = alphabet.indexOf(b64[i + 1]);
-    const a = alphabet.indexOf(b64[i + 2]);
-    const c = alphabet.indexOf(b64[i + 3]);
-    bytes.push((n << 2) | (o >> 4));
-    if (a >= 0) bytes.push(((15 & o) << 4) | (a >> 2));
-    if (c >= 0) bytes.push(((3 & a) << 6) | c);
-  }
-  bytes.reverse();
-  let h = 0x811c9dc5;
-  const keyStr = "p9Wm4rc0::sEaLv1" + salt;
-  for (let i = 0; i < keyStr.length; i++) {
-    h ^= keyStr.charCodeAt(i);
-    h = Math.imul(h, 0x1000193) >>> 0;
-  }
-  let x = h || 0x9e3779b9;
-  const out = Buffer.alloc(bytes.length);
-  for (let i = 0; i < bytes.length; i++) {
-    x ^= x << 13;
-    x >>>= 0;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    out[i] = (bytes[i] ^ (255 & (x >>>= 0))) & 255;
-  }
-  return JSON.parse(out.toString("utf-8"));
-}
 
 function extractCookieHeader(headers: Headers): string {
   const rawList: string[] =
@@ -488,7 +431,7 @@ proxyRouter.post("/save-stream", async (req, res) => {
     try {
       const u = new URL(streamUrl);
       token = u.searchParams.get("mediaToken");
-    } catch {}
+    } catch { }
   }
 
   if (token) {
@@ -582,116 +525,7 @@ proxyRouter.get("/own-stream-url", async (req, res) => {
   }
 });
 
-async function resolveViaPeedablu(
-  batchId: string,
-  subjectId: string,
-  childId: string
-): Promise<{
-  url: string;
-  clearKeys: Record<string, string> | null;
-  format: "dash" | "hls";
-  title: string;
-  raw: any;
-} | null> {
-  if (!batchId || !childId) return null;
-
-  const parsePeedabluPayload = (data: any) => {
-    if (!data || data.success === false) return null;
-    const inner = data.data ?? data;
-    let streamUrl: string =
-      inner?.directUrl ||
-      inner?.signedUrl ||
-      data?.directUrl ||
-      data?.signedUrl ||
-      inner?.video_url ||
-      data?.video_url ||
-      inner?.url ||
-      inner?.streamUrl ||
-      data?.url ||
-      data?.streamUrl ||
-      "";
-    if (!streamUrl || typeof streamUrl !== "string") return null;
-
-    // Strip asmultiverse.site/cdn/ wrapper so CloudFront URLs are fetched directly by /api/proxy
-    const cdnPrefixMatch = streamUrl.match(/^https?:\/\/[^/]*asmultiverse\.site\/cdn\/(.+)$/i);
-    if (cdnPrefixMatch?.[1]) {
-      streamUrl = `https://${cdnPrefixMatch[1]}`;
-    }
-
-    let clearKeys: Record<string, string> | null =
-      inner?.clearKeys || data?.clearKeys || null;
-    if (!clearKeys && typeof data?.key_id === "string" && typeof data?.key === "string" && data.key_id && data.key) {
-      clearKeys = { [data.key_id]: data.key };
-    } else if (!clearKeys && typeof inner?.key_id === "string" && typeof inner?.key === "string" && inner.key_id && inner.key) {
-      clearKeys = { [inner.key_id]: inner.key };
-    }
-
-    const container = String(inner?.videoContainer || data?.videoContainer || "").toLowerCase();
-    const isDash = container === "dash" || streamUrl.toLowerCase().includes(".mpd");
-    const title = inner?.topic || data?.topic || "Lecture";
-    return {
-      url: streamUrl,
-      clearKeys: clearKeys && typeof clearKeys === "object" && Object.keys(clearKeys).length > 0 ? clearKeys : null,
-      format: (isDash ? "dash" : "hls") as "dash" | "hls",
-      title,
-      raw: data,
-    };
-  };
-
-  // 1. Primary: peedablu.com/video.php?batchId=...&subjectId=...&findKey=...
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const params = new URLSearchParams({
-        batchId,
-        subjectId: subjectId || "",
-        findKey: childId,
-      });
-      const res = await fetch(`https://peedablu.com/video.php?${params.toString()}`, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-          "Accept": "application/json, text/plain, */*",
-        },
-        signal: AbortSignal.timeout(26000),
-      });
-      if (res.ok) {
-        const data: any = await res.json().catch(() => null);
-        const parsed = parsePeedabluPayload(data);
-        if (parsed) return parsed;
-        break;
-      }
-      if (res.status !== 502 && res.status !== 504) break;
-    } catch {
-      // retry once on timeout/network error
-    }
-  }
-
-  // 2. Fallback: peedablu.com/play.php?batchId=...&subjectId=...&childId=...
-  try {
-    const params = new URLSearchParams({
-      batchId,
-      subjectId: subjectId || "",
-      childId,
-    });
-    const res = await fetch(`https://peedablu.com/play.php?${params.toString()}`, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-      },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (res.ok) {
-      const data: any = await res.json().catch(() => null);
-      const parsed = parsePeedabluPayload(data);
-      if (parsed) return parsed;
-    }
-  } catch {
-    // ignore
-  }
-
-  return null;
-}
-
-// ── pwmarco primary stream URL proxy (v2 AES-GCM API) ─────────────────────────
+// ── pwmarco primary stream URL proxy (dynamic resolvers + cache + fallback) ───
 proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
   const { batchId, subjectId, lectureId, altLectureId, scheduleId, childId, videoId } = req.query as Record<string, string>;
 
@@ -749,26 +583,33 @@ proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
           }
         }
       }
-    } catch {}
+    } catch { }
   }
   if (subjectCandidates.length === 0) {
     subjectCandidates = [""];
   }
 
   for (const candidateSub of subjectCandidates) {
-    // 0. Primary fast resolver: peedablu.com/play.php
-    const peedablu = await resolveViaPeedablu(effectiveBatchId, candidateSub, effectiveLectureId);
-    if (peedablu) {
+    // 0. Dynamic resolvers (configured in Admin -> Stream APIs) + stream cache
+    const dynamicResolved = await resolveWithDynamicResolvers({
+      batchId: effectiveBatchId,
+      subjectId: candidateSub,
+      childId: effectiveLectureId,
+      lectureId: effectiveLectureId,
+      scheduleId: effectiveScheduleId,
+    });
+    if (dynamicResolved) {
       res.json({
         success: true,
         data: {
-          url: peedablu.url,
-          clearKeys: peedablu.clearKeys,
-          format: peedablu.format,
-          title: peedablu.title,
-          sourceId: peedablu.raw?.vid || null,
+          url: dynamicResolved.url,
+          clearKeys: dynamicResolved.clearKeys,
+          format: dynamicResolved.format,
+          title: dynamicResolved.title,
+          sourceId: dynamicResolved.raw?.vid || null,
+          source: dynamicResolved.source,
         },
-        raw: peedablu.raw,
+        raw: dynamicResolved.raw,
         baseUrl: base,
       });
       return;
@@ -1682,7 +1523,7 @@ proxyRouter.get("/proxy", async (req, res) => {
   let pwMarcoHost = "";
   try {
     pwMarcoHost = new URL(await getPwMarcoUrl()).hostname;
-  } catch {}
+  } catch { }
 
   if (!isAllowedCdnHost(parsed.hostname) && (!pwMarcoHost || parsed.hostname !== pwMarcoHost)) {
     res.status(403).json({ error: "Host not allowed" });
@@ -1703,14 +1544,14 @@ proxyRouter.get("/proxy", async (req, res) => {
     const effectiveCookie = cookieOverride || latestPwMarcoCookie;
     const variants: Record<string, string>[] = isPwMarcoTarget
       ? [
-          {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-            "Origin": parsed.origin,
-            "Referer": `${parsed.origin}/watch`,
-            "Accept": "*/*",
-            ...(effectiveCookie ? { "Cookie": effectiveCookie } : {}),
-          },
-        ]
+        {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          "Origin": parsed.origin,
+          "Referer": `${parsed.origin}/watch`,
+          "Accept": "*/*",
+          ...(effectiveCookie ? { "Cookie": effectiveCookie } : {}),
+        },
+      ]
       : rawUrl.includes("cloudfront.net")
         ? [CDN_HEADER_VARIANTS[2], CDN_HEADER_VARIANTS[0], CDN_HEADER_VARIANTS[1], CDN_HEADER_VARIANTS[3]]
         : CDN_HEADER_VARIANTS;

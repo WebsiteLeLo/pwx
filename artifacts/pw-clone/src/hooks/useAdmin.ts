@@ -303,6 +303,94 @@ export function useCheckPwTokensStatus() {
   });
 }
 
+export interface VideoResolverConfig {
+  id: string;
+  name: string;
+  urlTemplate: string;
+  enabled: boolean;
+  urlPath?: string;
+  keyIdPath?: string;
+  keyPath?: string;
+}
+
+export function useResolverDefaults() {
+  return useQuery({
+    queryKey: ["admin-resolver-defaults"],
+    queryFn: async (): Promise<{ videoResolvers: VideoResolverConfig[]; pdfResolverUrl: string }> => {
+      const r = await fetch(withKey(api("/admin/resolvers/defaults")), {
+        headers: adminHeaders(),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      return r.json();
+    },
+  });
+}
+
+export function useTestResolver() {
+  return useMutation({
+    mutationFn: async (payload: {
+      urlTemplate: string;
+      name?: string;
+      batchId: string;
+      subjectId: string;
+      childId: string;
+      urlPath?: string;
+      keyIdPath?: string;
+      keyPath?: string;
+    }) => {
+      const r = await fetch(withKey(api("/admin/resolvers/test")), {
+        method: "POST",
+        headers: adminHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      return r.json() as Promise<{
+        ok: boolean;
+        elapsedMs: number;
+        targetUrl: string;
+        httpStatus?: number;
+        resolved?: { url: string; format: string; clearKeys: Record<string, string> | null; title: string; source: string };
+        error?: string;
+        rawPreview?: string;
+      }>;
+    },
+  });
+}
+
+export function useStreamCacheStats() {
+  return useQuery({
+    queryKey: ["admin-stream-cache"],
+    queryFn: async (): Promise<{
+      total: number;
+      active: number;
+      entries: Array<{ key: string; source: string; format: string; expiresInSec: number }>;
+    }> => {
+      const r = await fetch(withKey(api("/admin/resolvers/cache")), {
+        headers: adminHeaders(),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      return r.json();
+    },
+  });
+}
+
+export function useClearStreamCache() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const r = await fetch(withKey(api("/admin/resolvers/cache/clear")), {
+        method: "POST",
+        headers: adminHeaders(),
+      });
+      if (!r.ok) throw new Error(await r.text());
+      return r.json() as Promise<{ cleared: number }>;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin-stream-cache"] });
+    },
+  });
+}
+
 export async function verifyAdminKey(key: string): Promise<boolean> {
   try {
     const r = await fetch(api("/admin/auth"), {
