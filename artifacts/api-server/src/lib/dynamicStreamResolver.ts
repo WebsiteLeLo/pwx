@@ -427,34 +427,30 @@ export async function resolveWithDynamicResolvers(ctx: {
   }
 
   const resolvers = (await getVideoResolvers()).filter((r) => r.enabled);
-  for (const resolver of resolvers) {
-    const targetUrl = fillUrlTemplate(resolver.urlTemplate, ctx);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const startedAt = Date.now();
-      try {
-        const res = await fetch(targetUrl, {
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-            Accept: "application/json, text/plain, */*",
-          },
-          signal: AbortSignal.timeout(26000),
-        });
-        if (res.ok) {
-          const data: any = await res.json().catch(() => null);
-          const parsed = parseUniversalStreamPayload(data, targetUrl, resolver);
-          if (parsed) {
-            RESOLVED_STREAM_CACHE.set(cacheKey, parsed);
-            return parsed;
-          }
-          break;
-        }
-        if ((res.status !== 502 && res.status !== 504) || Date.now() - startedAt > 8000) break;
-      } catch {
-        if (Date.now() - startedAt > 8000) break;
-      }
-    }
-  }
+  if (resolvers.length === 0) return null;
 
-  return null;
+  const tryResolver = async (resolver: VideoResolverConfig): Promise<DynamicResolvedStream> => {
+    const targetUrl = fillUrlTemplate(resolver.urlTemplate, ctx);
+    const res = await fetch(targetUrl, {
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        Accept: "application/json, text/plain, */*",
+      },
+      signal: AbortSignal.timeout(18000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data: any = await res.json().catch(() => null);
+    const parsed = parseUniversalStreamPayload(data, targetUrl, resolver);
+    if (!parsed) throw new Error("Unparseable stream response");
+    return parsed;
+  };
+
+  try {
+    const winner = await Promise.any(resolvers.map((r) => tryResolver(r)));
+    RESOLVED_STREAM_CACHE.set(cacheKey, winner);
+    return winner;
+  } catch {
+    return null;
+  }
 }
