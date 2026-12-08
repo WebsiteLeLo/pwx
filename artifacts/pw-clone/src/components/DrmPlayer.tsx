@@ -411,7 +411,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             setStatusMsg("Loading video stream…");
             const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=`;
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 15000);
+            const timeoutId = setTimeout(() => controller.abort(), 25000);
             const primRes = await fetch(`${PROXY_BASE}/pwmarco-primary-stream${primQs}`, { signal: controller.signal });
             clearTimeout(timeoutId);
 
@@ -456,7 +456,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
                 : `?batchId=${encodeURIComponent(batchId)}&childId=${encodeURIComponent(childId)}&subjectId=${encodeURIComponent(subjectId)}&urlType=penpencilvdo&videoId=${encodeURIComponent(childId)}&topicId=${encodeURIComponent(topicId || childId)}`;
 
               const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 15000);
+              const timeoutId = setTimeout(() => controller.abort(), 25000);
               const pwMarcoRes = await fetch(`${PROXY_BASE}${apiEndpoint}${qs}`, { signal: controller.signal });
               clearTimeout(timeoutId);
               if (pwMarcoRes.ok) {

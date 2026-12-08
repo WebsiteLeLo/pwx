@@ -164,6 +164,7 @@ const CDN_HOSTS = [
   "herokuapp.com",           // devcoderz video stream host
   "streamvideo.co.in",       // stream.testuk.org DASH CDN
   "stream.testuk.org",       // video-url-details API host
+  "asmultiverse.site",       // peedablu CDN proxy host
   "pwmarco.xyz",
   "web.pwmarco.xyz",
   "pwmarco.site",
@@ -593,6 +594,74 @@ async function resolveViaPeedablu(
   raw: any;
 } | null> {
   if (!batchId || !childId) return null;
+
+  const parsePeedabluPayload = (data: any) => {
+    if (!data || data.success === false) return null;
+    const inner = data.data ?? data;
+    let streamUrl: string =
+      inner?.directUrl ||
+      inner?.signedUrl ||
+      data?.directUrl ||
+      data?.signedUrl ||
+      inner?.video_url ||
+      data?.video_url ||
+      inner?.url ||
+      inner?.streamUrl ||
+      data?.url ||
+      data?.streamUrl ||
+      "";
+    if (!streamUrl || typeof streamUrl !== "string") return null;
+
+    // Strip asmultiverse.site/cdn/ wrapper so CloudFront URLs are fetched directly by /api/proxy
+    const cdnPrefixMatch = streamUrl.match(/^https?:\/\/[^/]*asmultiverse\.site\/cdn\/(.+)$/i);
+    if (cdnPrefixMatch?.[1]) {
+      streamUrl = `https://${cdnPrefixMatch[1]}`;
+    }
+
+    let clearKeys: Record<string, string> | null =
+      inner?.clearKeys || data?.clearKeys || null;
+    if (!clearKeys && typeof data?.key_id === "string" && typeof data?.key === "string" && data.key_id && data.key) {
+      clearKeys = { [data.key_id]: data.key };
+    } else if (!clearKeys && typeof inner?.key_id === "string" && typeof inner?.key === "string" && inner.key_id && inner.key) {
+      clearKeys = { [inner.key_id]: inner.key };
+    }
+
+    const container = String(inner?.videoContainer || data?.videoContainer || "").toLowerCase();
+    const isDash = container === "dash" || streamUrl.toLowerCase().includes(".mpd");
+    const title = inner?.topic || data?.topic || "Lecture";
+    return {
+      url: streamUrl,
+      clearKeys: clearKeys && typeof clearKeys === "object" && Object.keys(clearKeys).length > 0 ? clearKeys : null,
+      format: (isDash ? "dash" : "hls") as "dash" | "hls",
+      title,
+      raw: data,
+    };
+  };
+
+  // 1. Primary: peedablu.com/video.php?batchId=...&subjectId=...&findKey=...
+  try {
+    const params = new URLSearchParams({
+      batchId,
+      subjectId: subjectId || "",
+      findKey: childId,
+    });
+    const res = await fetch(`https://peedablu.com/video.php?${params.toString()}`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+      },
+      signal: AbortSignal.timeout(18000),
+    });
+    if (res.ok) {
+      const data: any = await res.json().catch(() => null);
+      const parsed = parsePeedabluPayload(data);
+      if (parsed) return parsed;
+    }
+  } catch {
+    // fall through to play.php
+  }
+
+  // 2. Fallback: peedablu.com/play.php?batchId=...&subjectId=...&childId=...
   try {
     const params = new URLSearchParams({
       batchId,
@@ -604,38 +673,18 @@ async function resolveViaPeedablu(
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
         "Accept": "application/json, text/plain, */*",
       },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) return null;
-    const data: any = await res.json().catch(() => null);
-    if (!data || data.success === false) return null;
-
-    const inner = data.data ?? data;
-    const streamUrl =
-      inner?.directUrl ||
-      inner?.signedUrl ||
-      data?.directUrl ||
-      data?.signedUrl ||
-      inner?.url ||
-      inner?.streamUrl ||
-      data?.url ||
-      data?.streamUrl ||
-      "";
-    if (!streamUrl || typeof streamUrl !== "string") return null;
-
-    const clearKeys = inner?.clearKeys || data?.clearKeys || null;
-    const isDash = streamUrl.toLowerCase().includes(".mpd");
-    const title = inner?.topic || data?.topic || "Lecture";
-    return {
-      url: streamUrl,
-      clearKeys: clearKeys && typeof clearKeys === "object" && Object.keys(clearKeys).length > 0 ? clearKeys : null,
-      format: isDash ? "dash" : "hls",
-      title,
-      raw: data,
-    };
+    if (res.ok) {
+      const data: any = await res.json().catch(() => null);
+      const parsed = parsePeedabluPayload(data);
+      if (parsed) return parsed;
+    }
   } catch {
-    return null;
+    // ignore
   }
+
+  return null;
 }
 
 // ── pwmarco primary stream URL proxy (v2 AES-GCM API) ─────────────────────────
