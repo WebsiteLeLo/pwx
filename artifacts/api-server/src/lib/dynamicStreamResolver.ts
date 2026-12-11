@@ -320,12 +320,32 @@ export function parseUniversalStreamPayload(
   ).toLowerCase();
   const isDash = container === "dash" || streamUrl.toLowerCase().includes(".mpd");
 
-  const sigExpRaw = Number(inner?.signatureExpireAt || decoded?.signatureExpireAt || 0);
   const now = Date.now();
+  let sigExpRaw = Number(inner?.signatureExpireAt || decoded?.signatureExpireAt || 0);
+  if (!sigExpRaw || !Number.isFinite(sigExpRaw)) {
+    try {
+      const uObj = new URL(streamUrl);
+      const policyB64 = uObj.searchParams.get("Policy");
+      if (policyB64) {
+        const norm = policyB64.replace(/-/g, "+").replace(/_/g, "/").replace(/~/g, "=");
+        const policyJson = JSON.parse(Buffer.from(norm, "base64").toString("utf-8"));
+        const epochSec = Number(policyJson?.Statement?.[0]?.Condition?.DateLessThan?.["AWS:EpochTime"] || 0);
+        if (Number.isFinite(epochSec) && epochSec > 0) {
+          sigExpRaw = epochSec * 1000;
+        }
+      }
+    } catch {
+      // ignore policy parse error
+    }
+  }
+
+  const hasCloudFrontSig = streamUrl.includes("Signature=") || streamUrl.includes("Policy=");
   const expiresAt =
-    Number.isFinite(sigExpRaw) && sigExpRaw > now + 180_000
-      ? sigExpRaw - 120_000
-      : now + DEFAULT_STREAM_TTL_MS;
+    Number.isFinite(sigExpRaw) && sigExpRaw > now + 20_000
+      ? Math.min(sigExpRaw - 20_000, now + DEFAULT_STREAM_TTL_MS)
+      : hasCloudFrontSig
+        ? now + 90_000
+        : now + DEFAULT_STREAM_TTL_MS;
 
   return {
     url: streamUrl,
@@ -414,15 +434,20 @@ export async function resolveWithDynamicResolvers(ctx: {
   lectureId?: string;
   scheduleId?: string;
   topicId?: string;
+  forceRefresh?: boolean;
 }): Promise<DynamicResolvedStream | null> {
   if (!ctx.batchId || !ctx.childId) return null;
 
   const cacheKey = `${ctx.batchId}:${ctx.childId}`;
-  const cached = RESOLVED_STREAM_CACHE.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached;
-  }
-  if (cached) {
+  if (!ctx.forceRefresh) {
+    const cached = RESOLVED_STREAM_CACHE.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached;
+    }
+    if (cached) {
+      RESOLVED_STREAM_CACHE.delete(cacheKey);
+    }
+  } else {
     RESOLVED_STREAM_CACHE.delete(cacheKey);
   }
 

@@ -527,7 +527,8 @@ proxyRouter.get("/own-stream-url", async (req, res) => {
 
 // ── pwmarco primary stream URL proxy (dynamic resolvers + cache + fallback) ───
 proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
-  const { batchId, subjectId, lectureId, altLectureId, scheduleId, childId, videoId } = req.query as Record<string, string>;
+  const { batchId, subjectId, lectureId, altLectureId, scheduleId, childId, videoId, refresh } = req.query as Record<string, string>;
+  const forceRefresh = refresh === "1" || refresh === "true";
 
   const effectiveBatchId = batchId || "";
   let effectiveSubjectId = subjectId || "";
@@ -597,6 +598,7 @@ proxyRouter.get("/pwmarco-primary-stream", async (req, res) => {
       childId: effectiveLectureId,
       lectureId: effectiveLectureId,
       scheduleId: effectiveScheduleId,
+      forceRefresh,
     });
     if (dynamicResolved) {
       res.json({

@@ -176,6 +176,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recoveryAttemptsRef = useRef(0);
+  const forceRefreshRef = useRef(false);
 
   const [status, setStatus] = useState<Status>("loading");
   const [statusMsg, setStatusMsg] = useState("Initializing…");
@@ -319,20 +320,28 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
   }, []);
 
   const scheduleRecovery = useCallback((message: string) => {
-    if (reconnectTimerRef.current || recoveryAttemptsRef.current >= 2 || !navigator.onLine) {
+    if (reconnectTimerRef.current || recoveryAttemptsRef.current >= 3 || !navigator.onLine) {
       setStatus("error");
       setError(message);
       return;
     }
-    const delay = Math.min(1500 * (recoveryAttemptsRef.current + 1), 6000);
+    // Preserve exact playback position & clear stale/expired signed URL caches before reconnecting
+    const v = videoRef.current;
+    if (v && v.currentTime > 1) {
+      saveResumeProgress(childId, v.currentTime, v.duration);
+    }
+    drmCache.delete(`${batchId}:${subjectId}:${childId}`);
+    forceRefreshRef.current = true;
+
+    const delay = recoveryAttemptsRef.current === 0 ? 400 : Math.min(1500 * recoveryAttemptsRef.current, 4500);
     recoveryAttemptsRef.current += 1;
-    setStatusMsg(`Connection interrupted — reconnecting in ${Math.ceil(delay / 1000)}s…`);
+    setStatusMsg("Refreshing stream signature…");
     setStatus("loading");
     reconnectTimerRef.current = setTimeout(() => {
       reconnectTimerRef.current = null;
       setAttempt((current) => current + 1);
     }, delay);
-  }, []);
+  }, [batchId, subjectId, childId]);
 
   useEffect(() => {
     if (!batchId || !childId) return;
@@ -409,7 +418,9 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
           // 0. Primary: PW Marco v2 primary-stream API (Default & Fast)
           try {
             setStatusMsg("Loading video stream…");
-            const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=`;
+            const isRefresh = forceRefreshRef.current;
+            forceRefreshRef.current = false;
+            const primQs = `?batchId=${encodeURIComponent(batchId)}&subjectId=${encodeURIComponent(subjectId)}&childId=${encodeURIComponent(childId)}&lectureId=${encodeURIComponent(childId)}&scheduleId=${encodeURIComponent(childId)}&altLectureId=${isRefresh ? "&refresh=1" : ""}`;
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 30000);
             const primRes = await fetch(`${PROXY_BASE}/pwmarco-primary-stream${primQs}`, { signal: controller.signal });
@@ -958,7 +969,7 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
             (code >= 7000 && code < 8000) ||
             code === 1001 ||
             code === 1002 ||
-            /network|timeout|fetch|load|connection/i.test(message);
+            /403|forbidden|expired|network|timeout|fetch|load|connection/i.test(message);
           if (transient) scheduleRecovery(message);
           else {
             setStatus("error");
@@ -1583,7 +1594,13 @@ export const DrmPlayer = forwardRef<DrmPlayerRef, DrmPlayerProps>(({
 
           <div className="flex flex-wrap items-center justify-center gap-3 mt-1">
             <button
-              onClick={(e) => { e.stopPropagation(); recoveryAttemptsRef.current = 0; setAttempt((a) => a + 1); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                drmCache.delete(`${batchId}:${subjectId}:${childId}`);
+                forceRefreshRef.current = true;
+                recoveryAttemptsRef.current = 0;
+                setAttempt((a) => a + 1);
+              }}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-semibold bg-violet-600 hover:bg-violet-500 transition-colors shadow-lg shadow-violet-600/30"
             >
               <RefreshCw className="w-3.5 h-3.5" />
