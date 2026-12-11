@@ -136,9 +136,10 @@ export async function resolvePdfUrl(
   batchId: string,
   subjectId: string,
   pdfId: string,
-  homeworkId?: string
+  homeworkId?: string,
+  attachmentId?: string
 ): Promise<string | null> {
-  const query = `BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(pdfId)}&HomeworkId=${encodeURIComponent(homeworkId || "")}`;
+  const query = `BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(pdfId)}&HomeworkId=${encodeURIComponent(homeworkId || "")}&AttachmentId=${encodeURIComponent(attachmentId || "")}`;
 
   // Try backend API server (/api/GetPdf)
   try {

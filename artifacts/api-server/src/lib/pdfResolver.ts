@@ -544,25 +544,27 @@ export async function resolvePdfKey(
 ): Promise<ResolvedPdf | null> {
   const cacheKey = `${batchId}_${subjectId}_${pdfId}_${homeworkId || ""}_${attachmentId || ""}`;
 
-  // 1. Memory / persistent cache lookup
+  // 1. Memory / persistent cache lookup (respect specificity: attachmentId > homeworkId > pdfId)
   if (memoryCache.has(cacheKey)) {
     return memoryCache.get(cacheKey)!;
   }
-  if (attachmentId && memoryCache.has(attachmentId)) {
-    return memoryCache.get(attachmentId)!;
-  }
-  if (homeworkId && memoryCache.has(homeworkId)) {
-    return memoryCache.get(homeworkId)!;
-  }
-  if (pdfId && memoryCache.has(pdfId)) {
+  if (attachmentId) {
+    if (memoryCache.has(attachmentId)) return memoryCache.get(attachmentId)!;
+  } else if (homeworkId) {
+    if (memoryCache.has(homeworkId)) return memoryCache.get(homeworkId)!;
+  } else if (pdfId && memoryCache.has(pdfId)) {
     return memoryCache.get(pdfId)!;
   }
 
   const cacheAndReturn = (resolved: ResolvedPdf): ResolvedPdf => {
     memoryCache.set(cacheKey, resolved);
-    if (pdfId) memoryCache.set(pdfId, resolved);
-    if (homeworkId) memoryCache.set(homeworkId, resolved);
-    if (attachmentId) memoryCache.set(attachmentId, resolved);
+    if (attachmentId) {
+      memoryCache.set(attachmentId, resolved);
+    } else if (homeworkId) {
+      memoryCache.set(homeworkId, resolved);
+    } else if (pdfId) {
+      memoryCache.set(pdfId, resolved);
+    }
     savePersistentCache();
     return resolved;
   };
@@ -574,7 +576,7 @@ export async function resolvePdfKey(
   }
 
   // 3. Direct upstream schedule-details check (handles Notes, DPPs, and direct attachments)
-  const directResolved = await resolveViaScheduleDetails(batchId, subjectId, pdfId, homeworkId);
+  const directResolved = await resolveViaScheduleDetails(batchId, subjectId, pdfId, attachmentId || homeworkId);
   if (directResolved && directResolved.key) {
     return cacheAndReturn(directResolved);
   }

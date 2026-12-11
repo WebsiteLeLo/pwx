@@ -135,6 +135,7 @@ function OpenPdfButton({
   subjectId,
   contentId,
   homeworkId,
+  attachmentId,
   isDpp,
   index,
   fallbackUrl
@@ -143,6 +144,7 @@ function OpenPdfButton({
   subjectId: string;
   contentId: string;
   homeworkId?: string;
+  attachmentId?: string;
   isDpp: boolean;
   index: number;
   fallbackUrl: string;
@@ -169,7 +171,7 @@ function OpenPdfButton({
       if (!finalUrl) {
         try {
           const res = await fetch(
-            apiUrl(`/GetPdf?BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(contentId)}&HomeworkId=${encodeURIComponent(homeworkId || "")}`)
+            apiUrl(`/GetPdf?BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(contentId)}&HomeworkId=${encodeURIComponent(homeworkId || "")}&AttachmentId=${encodeURIComponent(attachmentId || "")}`)
           );
           if (res.ok) {
             const json = await res.json();
@@ -279,12 +281,12 @@ function NoteItem({ batchId, subjectId, content, contentType, baseIndex }: NoteI
 
   return (
     <>
-      {pdfs.map(({ title, url, homeworkId }, i) => {
+      {pdfs.map(({ title, url, homeworkId, attachmentId }, i) => {
         const itemId = dppItemId(i);
         const done = contentType === "DppNotes" && isCompleted(itemId);
         return (
           <motion.div
-            key={url ?? `${content._id}-${homeworkId ?? i}`}
+            key={attachmentId ?? url ?? `${content._id}-${homeworkId ?? i}`}
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.2, delay: (baseIndex + i) * 0.04 }}
@@ -327,6 +329,7 @@ function NoteItem({ batchId, subjectId, content, contentType, baseIndex }: NoteI
                 subjectId={subjectId} 
                 contentId={content._id} 
                 homeworkId={homeworkId}
+                attachmentId={attachmentId}
                 isDpp={isDpp} 
                 index={i} 
                 fallbackUrl={url || ""} 
@@ -436,7 +439,7 @@ function DownloadAllButton({ items, contentType, batchId, subjectId }: { items: 
             const hwId = pdf.homeworkId || content.homeworkIds?.[i]?._id || content.homeworkIds?.[0]?._id;
             const res = await fetch(
               apiUrl(
-                `/GetPdf?BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(content._id)}&HomeworkId=${encodeURIComponent(hwId || "")}`
+                `/GetPdf?BatchId=${encodeURIComponent(batchId)}&SubjectId=${encodeURIComponent(subjectId)}&PdfId=${encodeURIComponent(content._id)}&HomeworkId=${encodeURIComponent(hwId || "")}&AttachmentId=${encodeURIComponent(pdf.attachmentId || "")}`
               )
             );
             if (res.ok) {
