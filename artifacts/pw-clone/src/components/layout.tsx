@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { ChevronRight, PlaySquare, Layers, Home, Sun, Moon, Brain, BarChart2, KeyRound } from "lucide-react";
+import { ChevronRight, PlaySquare, Layers, Home, Sun, Moon, Brain, BarChart2, KeyRound, Globe, ExternalLink } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
 import { InstallBanner } from "@/components/install-banner";
 import { OfflineBanner } from "@/components/offline-banner";
@@ -149,6 +149,18 @@ export function Layout({ children, breadcrumbs }: LayoutProps) {
             {/* Revision badge */}
             <RevisionBadge />
 
+            {/* Portfolio */}
+            <a
+              href="https://gouravsaini.pages.dev/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              title="Developer Portfolio"
+            >
+              <Globe className="w-4 h-4" />
+              <span className="hidden sm:inline">Portfolio</span>
+            </a>
+
             {/* Telegram */}
             <a
               href="https://t.me/the_pwx"
@@ -191,6 +203,42 @@ export function Layout({ children, breadcrumbs }: LayoutProps) {
 
         {children}
       </main>
+
+      {/* Footer */}
+      <footer className="border-t border-border/40 bg-background/60 py-4 pb-20 sm:pb-4">
+        <div className="container mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            PWX • Crafted by{" "}
+            <a
+              href="https://gouravsaini.pages.dev/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground font-medium hover:text-primary transition-colors inline-flex items-center gap-1"
+            >
+              Gourav Saini
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </span>
+          <div className="flex items-center gap-4">
+            <a
+              href="https://gouravsaini.pages.dev/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-foreground transition-colors"
+            >
+              Portfolio
+            </a>
+            <a
+              href="https://t.me/the_pwx"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-[#29a7e0] transition-colors"
+            >
+              Telegram
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* Mobile bottom navigation */}
       <BottomNav />
